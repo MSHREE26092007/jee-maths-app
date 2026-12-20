@@ -36,7 +36,7 @@ export function Practice({
     <div className="split">
       <div className="card stack">
         <div className="between">
-          <b>{question(id).chapter}</b>
+          <b>{question(result?.qid ?? id).chapter}</b>
           <small>{count} of 15 answered today</small>
         </div>
         <progress value={count} max={15} />

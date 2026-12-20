@@ -138,9 +138,12 @@ export async function POST(req: NextRequest) {
       if (a === "role" && u.role === "admin") {
         const x = db.users.find((x) => x.id === id && x.role !== "admin");
         if (!x || !["student", "teacher", "parent"].includes(b.role)) fail();
-        x.child = db.users.find(
-          (t) => t.email === email && t.role === "student" && t !== x,
-        )?.id;
+        x.child =
+          b.role !== "parent"
+            ? undefined
+            : db.users.find(
+                (t) => t.email === email && t.role === "student" && t !== x,
+              )?.id;
         if (b.role === "parent" && !x.child) fail("Student email required");
         x.role = b.role;
         db.sessions = db.sessions.filter((s) => s.userId !== id);
@@ -217,16 +220,26 @@ export async function POST(req: NextRequest) {
           date: str(b.date),
           minutes: Number(b.minutes) || 20,
         });
+        logEvent(db, u, "planner", "Added task · " + title);
         return respond("/planner");
       }
       if (a === "done") {
         const t = db.tasks.find(own);
-        if (t) t.done = !t.done;
+        if (!t) fail("Task not found");
+        t.done = !t.done;
+        logEvent(
+          db,
+          u,
+          "planner",
+          (t.done ? "Completed task · " : "Reopened task · ") + t.title,
+        );
         return respond("/planner");
       }
       if (a === "card") {
         const c = db.cards.find(own);
-        if (c) c.dueAt = day(3);
+        if (!c || c.dueAt > day()) fail("Card is not due");
+        c.dueAt = day(3);
+        logEvent(db, u, "flashcard", "Reviewed flashcard · " + c.chapter);
         return respond("/revise#flashcards");
       }
       if (a === "mistake-grade") {
@@ -238,7 +251,16 @@ export async function POST(req: NextRequest) {
             x.status !== "mastered",
         );
         if (!m) fail("Review is not due");
+        if (!["again", "hard", "good", "easy"].includes(b.grade))
+          fail("Select a review grade");
         grade(db, u, m, b.grade);
+        if (m.status !== "mastered")
+          logEvent(
+            db,
+            u,
+            "revision",
+            "Reviewed mistake · " + m.chapter + " (" + b.grade + ")",
+          );
         return respond("/revise#mistakes", { status: m.status });
       }
       if (a === "practice-answer") {
@@ -266,7 +288,7 @@ export async function POST(req: NextRequest) {
           db,
           u,
           "practice",
-          (correct ? "Solved " : "Attempted ") + q.chapter,
+          (correct ? "Solved " : "Incorrect answer · ") + q.chapter,
         );
         return respond("/practice", {
           correct,
@@ -284,6 +306,7 @@ export async function POST(req: NextRequest) {
           started: Date.now(),
         };
         db.attempts.push(t);
+        logEvent(db, u, "mock-start", "Started mixed mock test");
         return respond("/tests/mixed/attempt/" + t.id, t);
       }
       const t = db.attempts.find(own);

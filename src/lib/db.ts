@@ -86,11 +86,14 @@ export function logEvent(db: DB, u: Row, kind: string, text: string) {
     .filter(staff)
     .forEach((t) => notify(db, t.id, u.name + " · " + text));
 }
+// Account and planning actions appear in the feed but do not earn study credit.
+const earnsCredit = (e: Row) =>
+  ["practice", "mock", "revision", "flashcard"].includes(e.kind);
 export function computeStreak(events: Row[]) {
-  const d = new Set(events.map((e) => e.date));
+  const d = new Set(events.filter(earnsCredit).map((e) => e.date));
   let i = d.has(day()) ? 0 : 1,
     start = i;
   while (d.has(day(-i))) i++;
   return i - start;
 }
-export const userXp = (events: Row[]) => events.length * 10;
+export const userXp = (events: Row[]) => events.filter(earnsCredit).length * 10;

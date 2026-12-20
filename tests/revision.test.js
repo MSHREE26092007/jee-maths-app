@@ -19,7 +19,7 @@ test("repeat errors, deferred reviews and mastery stay scoped to a student", () 
   expect(db.cards.length).toBe(2);
   expect(db.tasks.length).toBe(2);
   expect(db.mistakes.length).toBe(2);
-  const m = db.mistakes.find(x => x.userId === u.id);
+  const m = db.mistakes.find((x) => x.userId === u.id);
   expect(m.dueAt).toBe(day());
   grade(db, u, m, "again");
   expect(m.dueAt).toBe(day(1));
@@ -31,4 +31,24 @@ test("repeat errors, deferred reviews and mastery stay scoped to a student", () 
   expect(db.tasks[0].done).toBe(true);
   expect(db.tasks[1].done).toBeFalsy();
   expect(db.events.length).toBe(1);
+});
+
+test("all 240 numerical questions use their chapter's prompt, key and solution", () => {
+  for (let n = 2; n <= 41; n++) {
+    const expected =
+      n % 2 === 0
+        ? [
+            n * (n * n - 3),
+            4 * n,
+            (3 * n) ** 2,
+            1,
+            3 * n * n,
+            (n * (n - 1)) / 2,
+          ]
+        : [n + 1, n + 1, n, 2 * n + 3, 5 * n - 1, n - 1];
+    const group = expected.map((_, i) => question((n - 2) * 6 + i));
+    expect(group.map((q) => q.answer)).toEqual(expected);
+    expect(new Set(group.map((q) => q.front)).size).toBe(6);
+    expect(new Set(group.map((q) => q.solution)).size).toBe(6);
+  }
 });

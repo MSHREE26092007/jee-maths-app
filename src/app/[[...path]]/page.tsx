@@ -158,7 +158,7 @@ export default async function Page({
   const stats = (
     <p>
       {computeStreak(events)} day streak · {userXp(events)} XP · {count}{" "}
-      questions today
+      {count === 1 ? "question" : "questions"} today
     </p>
   );
   const materials = (kind: string) => {
@@ -415,7 +415,7 @@ export default async function Page({
                 [
                   "revise",
                   "Revision due today",
-                  mistakes.length + " mistakes · " + cards.length + " cards",
+                  `${mistakes.length} mistake${mistakes.length === 1 ? "" : "s"} · ${cards.length} card${cards.length === 1 ? "" : "s"}`,
                 ],
                 [
                   "planner",
@@ -524,6 +524,11 @@ export default async function Page({
                           </select>
                           <input
                             name="email"
+                            defaultValue={
+                              db.users.find(
+                                (t) => t.id === x.child && t.role === "student",
+                              )?.email || ""
+                            }
                             placeholder="Child email for parent"
                           />
                           <button>Update access</button>
@@ -535,7 +540,11 @@ export default async function Page({
                   ))}
               </>
             )}
-            {activity(db.events)}
+            {activity(
+              db.events.filter((e) =>
+                db.users.some((t) => t.id === e.userId && t.role === "student"),
+              ),
+            )}
           </>
         );
       }

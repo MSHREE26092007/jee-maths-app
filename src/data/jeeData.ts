@@ -29,7 +29,7 @@ export const chapters = [
 export function question(id: number) {
   const c = id % 6,
     n = 2 + (Math.floor(id / 6) % 40);
-  const [front, answer, solution] =
+  const variants: [string, number, string][] =
     n % 2 === 0
       ? [
           [
@@ -140,13 +140,14 @@ export function question(id: number) {
               (4 * n - 2) +
               ".",
           ],
-        ][c];
+        ];
+  const [front, answer, solution] = variants[c];
   return {
     id,
     chapter: chapters[c],
-    front: String(front),
-    answer: Number(answer),
-    solution: String(solution),
+    front,
+    answer,
+    solution,
   };
 }
 export const day = (n = 0) =>

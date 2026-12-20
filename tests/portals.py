@@ -1,0 +1,171 @@
+"""Run after bun run build with Python Playwright and Chromium installed."""
+
+import os, secrets, shutil, socket, subprocess, tempfile, time
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+password = secrets.token_urlsafe(18)
+
+
+def run(b):
+    def page():
+        p = b.new_page(base_url=root)
+        p.set_default_timeout(12000)
+        return p
+
+    def login(role):
+        p = page()
+        p.goto("/login")
+        p.fill("[name=email]", role + "@test.local")
+        p.fill("[name=password]", password)
+        p.click("button")
+        p.wait_for_url("**/" + ("student" if role == "other" else role))
+        return p
+
+    a = login("admin")
+    for name in ["student", "other", "teacher", "parent"]:
+        p = page()
+        p.goto("/enroll")
+        p.fill("[name=name]", name.capitalize() + " QA")
+        p.fill("[name=email]", name + "@test.local")
+        p.fill("[name=password]", password)
+        p.click("button")
+        p.wait_for_url("**/student")
+        p.close()
+        if name in ["teacher", "parent"]:
+            a.reload()
+            card = (
+                a.locator(".card")
+                .filter(has=a.locator("select"))
+                .filter(has_text=name + "@test.local")
+            )
+            card.locator("select").select_option(name)
+            if name == "parent":
+                card.locator("[name=email]").fill("student@test.local")
+            card.locator("button").click()
+            a.wait_for_load_state()
+    f = login("teacher")
+    p = login("parent")
+    s = login("student")
+    o = login("other")
+    expect(p.locator("h2").first).to_have_text("Student QA")
+
+    def answer(tab, num):
+        tab.goto("/practice")
+        tab.fill("[name=answer]", str(num))
+        tab.click("button")
+        tab.wait_for_selector("text=Next question")
+
+    answer(o, 2)
+    answer(s, -100)
+    expect(o.locator("main strong")).to_contain_text("Correct")
+    expect(s.locator("main b").first).to_have_text("Quadratics")
+    s.click("text=Next question")
+    s.fill("[name=answer]", "8")
+    s.click("button")
+    expect(s.locator("main strong")).to_contain_text("Correct")
+    for tab in [p, f, a]:
+        expect(tab.locator("#activity")).to_contain_text(
+            "Solved Trigonometry", timeout=18000
+        )
+    expect(p.locator(".grid3")).to_contain_text("1 mistake · 1 card")
+    expect(p.locator(".grid3")).to_contain_text("Clear today's practice mistakes")
+    expect(p.locator("#activity")).not_to_contain_text("Other QA")
+    s.goto("/revise")
+    s.click("button[value=good]")
+    s.click("text=Reviewed")
+    s.goto("/planner")
+    s.fill("[name=title]", "Read vectors")
+    s.click("text=Add task")
+    s.locator(".card").filter(has_text="Read vectors").locator("button").click()
+    s.goto("/tests")
+    s.click("text=Start mock test")
+    fields = s.locator("[type=number]")
+    n = 2 + int(fields.first.get_attribute("name")) // 6
+    fields.first.fill(str(n**3 - 3 * n if n % 2 == 0 else n + 1))
+    fields.nth(1).fill("-50")
+    s.click("text=Save progress")
+    expect(fields.nth(1)).to_have_value("-50")
+    s.click("text=Submit paper")
+    expect(s.locator("main")).to_contain_text("Score · 3 / 48")
+    assert o.request.get(s.url).status == 404
+    s.goto("/student")
+    for tab in [s, p, f, a]:
+        feed = tab.locator("#activity")
+        expect(feed).to_contain_text("Mock score 3/48", timeout=18000)
+        for text in [
+            "Incorrect answer · Quadratics",
+            "Solved Trigonometry",
+            "Reviewed mistake · Quadratics",
+            "Reviewed flashcard · Quadratics",
+            "Added task · Read vectors",
+            "Completed task · Read vectors",
+            "Started mixed mock test",
+        ]:
+            expect(feed).to_contain_text(text)
+        if tab in [s, p]:
+            expect(feed).not_to_contain_text("Other QA")
+            expect(tab.locator(".grid3")).to_contain_text("2 / 15")
+            expect(tab.locator(".grid3")).to_contain_text("1 mistake · 1 card")
+            expect(tab.locator("main")).to_contain_text("50 XP")
+        else:
+            expect(feed).to_contain_text("Other QA")
+            expect(feed).not_to_contain_text("Teacher QA")
+            assert "Mock score 3/48" in tab.request.get("/notifications").text()
+    assert s.locator("#activity").inner_text() == p.locator("#activity").inner_text()
+    for t in [s, p, f]:
+        assert t.request.get("/admin", max_redirects=0).status == 307
+    f.goto("/teacher/toolkit?tab=Announcement")
+    f.fill("[name=title]", "Revision session")
+    f.click("button")
+    s.goto("/announcements")
+    expect(s.locator("main")).to_contain_text("Revision session")
+    for t in [s, p, f, a]:
+        t.goto("/profile")
+        t.click("text=Log out")
+        assert t.request.get("/dashboard", max_redirects=0).status == 307
+        assert t.request.get("/api/live").status == 401
+
+
+if __name__ == "__main__":
+    repo = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(dir=repo.parent) as tmp:
+        cwd = Path(tmp)
+        shutil.copytree(
+            repo / ".next", cwd / ".next", ignore=shutil.ignore_patterns("cache")
+        )
+        for name in ["node_modules", "public", "next.config.js", "package.json"]:
+            (cwd / name).symlink_to(repo / name)
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        root = f"http://127.0.0.1:{port}"
+        server = subprocess.Popen(
+            [
+                "node",
+                "node_modules/next/dist/bin/next",
+                "start",
+                "-H",
+                "127.0.0.1",
+                "-p",
+                str(port),
+            ],
+            cwd=cwd,
+            env=dict(
+                os.environ, ADMIN_EMAIL="admin@test.local", ADMIN_PASSWORD=password
+            ),
+        )
+        try:
+            for _ in range(100):
+                if server.poll() is not None:
+                    raise RuntimeError("Test server failed")
+                with socket.socket() as probe:
+                    if not probe.connect_ex(("127.0.0.1", port)):
+                        break
+                time.sleep(0.1)
+            with sync_playwright() as w:
+                run(w.chromium.launch(executable_path=shutil.which("chromium")))
+            print("All four portal checks passed")
+        finally:
+            server.terminate()
+            server.wait(timeout=10)
