@@ -742,7 +742,9 @@ export default async function Page({
       case "whiteboard": {
         if (p === "whiteboard" || slug) {
           if (slug && !db.rooms.some((r) => r.id === slug)) notFound();
-          return <Board room={slug || "board"} teacher={staff(u)} />;
+          return (
+            <Board room={slug || "board"} teacher={staff(u)} userId={u.id} />
+          );
         }
         return (
           <>

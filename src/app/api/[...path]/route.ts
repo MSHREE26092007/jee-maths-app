@@ -1,3 +1,4 @@
+import { subscribe, message } from "@/lib/classroom";
 import { NextRequest, NextResponse } from "next/server";
 import {
   readDb,
@@ -35,9 +36,9 @@ export async function GET(req: NextRequest) {
       headers: { "Content-Type": p.mime, "X-Content-Type-Options": "nosniff" },
     });
   }
-  return Response.json(db.messages.filter((m) => m.room === room).slice(-300), {
-    headers: { "Cache-Control": "no-store" },
-  });
+  if (room !== "board" && !db.rooms.some((x) => x.id === room))
+    return new Response(null, { status: 404 });
+  return subscribe(req, db, room, u, req.cookies.get("session").value);
 }
 export async function POST(req: NextRequest) {
   const json = req.headers.get("content-type")?.includes("application/json");
@@ -76,6 +77,10 @@ export async function POST(req: NextRequest) {
     const title = str(b.title),
       email = str(b.email).toLowerCase(),
       password = str(b.password);
+    if (a === "message") {
+      message(key, b);
+      return respond("/live", { ok: true });
+    }
     const bytes = b.file?.size ? Buffer.from(await b.file.arrayBuffer()) : null;
     return mutateDb((db) => {
       let u = user(db, key);
@@ -176,40 +181,6 @@ export async function POST(req: NextRequest) {
         else db.posts.unshift(p);
         db.users.forEach((x) => notify(db, x.id, title));
         return respond(p.kind === "Class" ? "/live" : "/teacher/toolkit");
-      }
-      if (a === "message") {
-        if (!db.rooms.some((x) => x.id === b.room) && b.room !== "board")
-          fail();
-        if (!["frame", "clear", "chat", "line"].includes(b.kind)) fail();
-        const frame = b.kind === "frame";
-        if ((frame || b.kind === "clear") && !staff(u)) fail();
-        if (b.kind === "line") {
-          const points = JSON.parse(b.text);
-          if (
-            !Array.isArray(points) ||
-            points.length > 140 ||
-            points.some(
-              (pair) =>
-                !Array.isArray(pair) ||
-                pair.length !== 2 ||
-                !pair.every(Number.isFinite),
-            )
-          )
-            fail();
-        }
-        if (frame || b.kind === "clear")
-          db.messages = db.messages.filter(
-            (m) =>
-              m.room !== b.room ||
-              (frame ? m.kind !== "frame" : m.kind !== "line"),
-          );
-        db.messages.push({
-          room: b.room,
-          name: u.name,
-          kind: str(b.kind),
-          text: String(b.text).slice(0, frame ? 300000 : 2000),
-        });
-        return respond("/live", { ok: true });
       }
       if (u.role !== "student") fail();
       if (a === "task" && title) {
