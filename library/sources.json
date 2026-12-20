@@ -1,0 +1,250 @@
+[
+  {
+    "id": "calculus-volume-1",
+    "title": "Calculus Volume 1",
+    "author": "OpenStax",
+    "subject": "Maths",
+    "access": "Open textbook",
+    "url": "https://openstax.org/details/books/calculus-volume-1"
+  },
+  {
+    "id": "calculus-volume-2",
+    "title": "Calculus Volume 2",
+    "author": "OpenStax",
+    "subject": "Maths",
+    "access": "Open textbook",
+    "url": "https://openstax.org/details/books/calculus-volume-2"
+  },
+  {
+    "id": "calculus-volume-3",
+    "title": "Calculus Volume 3",
+    "author": "OpenStax",
+    "subject": "Maths",
+    "access": "Open textbook",
+    "url": "https://openstax.org/details/books/calculus-volume-3"
+  },
+  {
+    "id": "precalculus-2e",
+    "title": "Precalculus 2e",
+    "author": "OpenStax",
+    "subject": "Maths",
+    "access": "Open textbook",
+    "url": "https://openstax.org/details/books/precalculus-2e"
+  },
+  {
+    "id": "calculus-made-easy",
+    "title": "Calculus Made Easy",
+    "author": "Silvanus Thompson",
+    "subject": "Maths",
+    "access": "Historic editions",
+    "url": "https://archive.org/search?query=Calculus+Made+Easy"
+  },
+  {
+    "id": "a-treatise-on-plane-trigonometry",
+    "title": "A Treatise on Plane Trigonometry",
+    "author": "E. W. Hobson",
+    "subject": "Maths",
+    "access": "Historic editions",
+    "url": "https://archive.org/search?query=A+Treatise+on+Plane+Trigonometry"
+  },
+  {
+    "id": "elementary-algebra",
+    "title": "Elementary Algebra",
+    "author": "Hall and Knight",
+    "subject": "Maths",
+    "access": "Historic editions",
+    "url": "https://archive.org/search?query=Elementary+Algebra"
+  },
+  {
+    "id": "the-elements-of-coordinate-geometry",
+    "title": "The Elements of Coordinate Geometry",
+    "author": "S. L. Loney",
+    "subject": "Maths",
+    "access": "Historic editions",
+    "url": "https://archive.org/search?query=The+Elements+of+Coordinate+Geometry"
+  },
+  {
+    "id": "a-course-of-pure-mathematics",
+    "title": "A Course of Pure Mathematics",
+    "author": "G. H. Hardy",
+    "subject": "Maths",
+    "access": "Historic editions",
+    "url": "https://archive.org/search?query=A+Course+of+Pure+Mathematics"
+  },
+  {
+    "id": "higher-algebra",
+    "title": "Higher Algebra",
+    "author": "Hall and Knight",
+    "subject": "Maths",
+    "access": "Historic editions",
+    "url": "https://archive.org/search?query=Higher+Algebra"
+  },
+  {
+    "id": "problems-plus-in-iit-mathematics",
+    "title": "Problems Plus in IIT Mathematics",
+    "author": "A. Das Gupta",
+    "subject": "Maths",
+    "access": "Catalogue",
+    "url": "https://openlibrary.org/search?q=Problems+Plus+in+IIT+Mathematics"
+  },
+  {
+    "id": "objective-mathematics",
+    "title": "Objective Mathematics",
+    "author": "R. D. Sharma",
+    "subject": "Maths",
+    "access": "Catalogue",
+    "url": "https://openlibrary.org/search?q=Objective+Mathematics"
+  },
+  {
+    "id": "university-physics-volume-1",
+    "title": "University Physics Volume 1",
+    "author": "OpenStax",
+    "subject": "Physics",
+    "access": "Open textbook",
+    "url": "https://openstax.org/details/books/university-physics-volume-1"
+  },
+  {
+    "id": "university-physics-volume-2",
+    "title": "University Physics Volume 2",
+    "author": "OpenStax",
+    "subject": "Physics",
+    "access": "Open textbook",
+    "url": "https://openstax.org/details/books/university-physics-volume-2"
+  },
+  {
+    "id": "university-physics-volume-3",
+    "title": "University Physics Volume 3",
+    "author": "OpenStax",
+    "subject": "Physics",
+    "access": "Open textbook",
+    "url": "https://openstax.org/details/books/university-physics-volume-3"
+  },
+  {
+    "id": "a-treatise-on-electricity-and-magnetism",
+    "title": "A Treatise on Electricity and Magnetism",
+    "author": "James Clerk Maxwell",
+    "subject": "Physics",
+    "access": "Historic editions",
+    "url": "https://archive.org/search?query=A+Treatise+on+Electricity+and+Magnetism"
+  },
+  {
+    "id": "the-theory-of-heat",
+    "title": "The Theory of Heat",
+    "author": "James Clerk Maxwell",
+    "subject": "Physics",
+    "access": "Historic editions",
+    "url": "https://archive.org/search?query=The+Theory+of+Heat"
+  },
+  {
+    "id": "concepts-of-physics",
+    "title": "Concepts of Physics",
+    "author": "H. C. Verma",
+    "subject": "Physics",
+    "access": "Lending search",
+    "url": "https://archive.org/search?query=Concepts+of+Physics"
+  },
+  {
+    "id": "fundamentals-of-physics",
+    "title": "Fundamentals of Physics",
+    "author": "Halliday and Resnick",
+    "subject": "Physics",
+    "access": "Lending search",
+    "url": "https://archive.org/search?query=Fundamentals+of+Physics"
+  },
+  {
+    "id": "chemistry-2e",
+    "title": "Chemistry 2e",
+    "author": "OpenStax",
+    "subject": "Chemistry",
+    "access": "Open textbook",
+    "url": "https://openstax.org/details/books/chemistry-2e"
+  },
+  {
+    "id": "organic-chemistry",
+    "title": "Organic Chemistry",
+    "author": "OpenStax",
+    "subject": "Chemistry",
+    "access": "Open textbook",
+    "url": "https://openstax.org/details/books/organic-chemistry"
+  },
+  {
+    "id": "the-principles-of-chemistry",
+    "title": "The Principles of Chemistry",
+    "author": "Dmitri Mendeleev",
+    "subject": "Chemistry",
+    "access": "Historic editions",
+    "url": "https://archive.org/search?query=The+Principles+of+Chemistry"
+  },
+  {
+    "id": "physical-chemistry",
+    "title": "Physical Chemistry",
+    "author": "Peter Atkins",
+    "subject": "Chemistry",
+    "access": "Lending search",
+    "url": "https://archive.org/search?query=Physical+Chemistry"
+  },
+  {
+    "id": "concise-inorganic-chemistry",
+    "title": "Concise Inorganic Chemistry",
+    "author": "J. D. Lee",
+    "subject": "Chemistry",
+    "access": "Catalogue",
+    "url": "https://openlibrary.org/search?q=Concise+Inorganic+Chemistry"
+  },
+  {
+    "id": "biology-2e",
+    "title": "Biology 2e",
+    "author": "OpenStax",
+    "subject": "Biology",
+    "access": "Open textbook",
+    "url": "https://openstax.org/details/books/biology-2e"
+  },
+  {
+    "id": "concepts-of-biology",
+    "title": "Concepts of Biology",
+    "author": "OpenStax",
+    "subject": "Biology",
+    "access": "Open textbook",
+    "url": "https://openstax.org/details/books/concepts-of-biology"
+  },
+  {
+    "id": "on-the-origin-of-species",
+    "title": "On the Origin of Species",
+    "author": "Charles Darwin",
+    "subject": "Biology",
+    "access": "Historic editions",
+    "url": "https://archive.org/search?query=On+the+Origin+of+Species"
+  },
+  {
+    "id": "micrographia",
+    "title": "Micrographia",
+    "author": "Robert Hooke",
+    "subject": "Biology",
+    "access": "Catalogue",
+    "url": "https://openlibrary.org/search?q=Micrographia"
+  },
+  {
+    "id": "campbell-biology",
+    "title": "Campbell Biology",
+    "author": "Lisa Urry",
+    "subject": "Biology",
+    "access": "Lending search",
+    "url": "https://archive.org/search?query=Campbell+Biology"
+  },
+  {
+    "id": "molecular-biology-of-the-cell",
+    "title": "Molecular Biology of the Cell",
+    "author": "Bruce Alberts",
+    "subject": "Biology",
+    "access": "Catalogue",
+    "url": "https://openlibrary.org/search?q=Molecular+Biology+of+the+Cell"
+  },
+  {
+    "id": "biology",
+    "title": "Biology",
+    "author": "Raven and Johnson",
+    "subject": "Biology",
+    "access": "Catalogue",
+    "url": "https://openlibrary.org/search?q=Biology"
+  }
+]

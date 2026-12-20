@@ -29,7 +29,7 @@ export const MathRenderer: React.FC<MathRendererProps> = ({
           throwOnError: false,
         });
       } catch (e) {
-        return `<span class="text-jee-coral font-mono text-sm">${content}</span>`;
+        return `<span class="text-jee-coral font-mono text-sm">${escapeHtml(content)}</span>`;
       }
     }
 
@@ -40,7 +40,7 @@ export const MathRenderer: React.FC<MathRendererProps> = ({
           throwOnError: false,
         });
       } catch (e) {
-        return `<span class="text-jee-coral font-mono text-sm">${content}</span>`;
+        return `<span class="text-jee-coral font-mono text-sm">${escapeHtml(content)}</span>`;
       }
     }
 

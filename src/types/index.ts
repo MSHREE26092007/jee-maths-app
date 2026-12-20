@@ -1,4 +1,4 @@
-export type Role = 'student' | 'teacher';
+export type Role = 'student' | 'teacher' | 'parent' | 'admin';
 
 export type ClassLevel = 'Class 11' | 'Class 12';
 
