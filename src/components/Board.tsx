@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Hand, MonitorUp, Trash2 } from "lucide-react";
+import { useCall } from "./Call";
+import { Hand, Trash2 } from "lucide-react";
 type Point = [number, number];
 function draw(canvas: HTMLCanvasElement, points: Point[]) {
   if (!canvas || !points.length) return;
@@ -27,13 +28,10 @@ export function Board({
   teacher: boolean;
   userId: string;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null),
-    video = useRef<HTMLVideoElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
   const [chat, setChat] = useState<{ name: string; text: string }[]>([]);
   const [hands, setHands] = useState<{ name: string; id: string }[]>([]);
-  const [frame, setFrame] = useState(""),
-    [sharing, setSharing] = useState(false),
-    [error, warn] = useState(""),
+  const [error, warn] = useState(""),
     [connected, connect] = useState(false);
   const raised = hands.some((x) => x.id === userId);
   const post = useCallback(
@@ -49,7 +47,6 @@ export function Board({
             text,
             ...extra,
           }),
-          keepalive: kind === "frame" && !text,
         });
         if (!r.ok) throw Error((await r.json()).error);
         return true;
@@ -60,6 +57,7 @@ export function Board({
     },
     [room],
   );
+  const { panel, receive, disconnect, retry } = useCall(post, teacher, warn);
   const pts = useRef<Point[]>([]),
     dirty = useRef(false);
   const pending = useRef(Promise.resolve());
@@ -83,13 +81,7 @@ export function Board({
     const clear = () => board.getContext("2d").clearRect(0, 0, 900, 500);
     let alive = true,
       last = Date.now(),
-      polling = false,
-      expiry: ReturnType<typeof setTimeout>;
-    function screen(text: string) {
-      clearTimeout(expiry);
-      setFrame(text);
-      if (text) expiry = setTimeout(() => setFrame(""), 5000);
-    }
+      polling = false;
     function apply(m: any) {
       if (!alive) return;
       switch (m.kind) {
@@ -98,7 +90,6 @@ export function Board({
           for (const line of m.lines) draw(board, JSON.parse(line));
           setChat(m.chat);
           setHands(m.hands);
-          screen(m.frame);
           break;
         case "line":
           draw(board, JSON.parse(m.text));
@@ -114,9 +105,8 @@ export function Board({
           dirty.current = false;
           pts.current = [];
           break;
-        case "frame":
-          screen(m.text);
-          break;
+        default:
+          receive(m);
       }
     }
     const events = new EventSource(url);
@@ -128,7 +118,7 @@ export function Board({
     events.onerror = () => {
       connect(false);
       last = 0;
-      setFrame("");
+      disconnect();
     };
     // Some reverse proxies buffer streams. Fall back to non-overlapping snapshots.
     const fallback = setInterval(async () => {
@@ -153,97 +143,17 @@ export function Board({
     return () => {
       alive = false;
       events.close();
-      clearTimeout(expiry);
+      disconnect();
       clearInterval(timer);
       clearInterval(fallback);
     };
-  }, [room, flush]);
+  }, [room, flush, receive, disconnect, retry]);
   function point(e: React.PointerEvent<HTMLCanvasElement>): Point {
     const r = e.currentTarget.getBoundingClientRect();
     return [
       Math.round(((e.clientX - r.left) * 900) / r.width),
       Math.round(((e.clientY - r.top) * 500) / r.height),
     ];
-  }
-  const stopShare = useRef<() => void>(() => {});
-  useEffect(() => {
-    const end = () => stopShare.current();
-    window.addEventListener("pagehide", end);
-    return () => {
-      window.removeEventListener("pagehide", end);
-      end();
-    };
-  }, []);
-  async function share() {
-    if (sharing) {
-      stopShare.current();
-      return;
-    }
-    warn("");
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 10 },
-        audio: false,
-      });
-    } catch {
-      warn(
-        "Screen sharing was cancelled or unavailable. Use a secure desktop browser and allow screen capture.",
-      );
-      return;
-    }
-    const el = video.current;
-    if (!el) {
-      stream.getTracks().forEach((t) => t.stop());
-      return;
-    }
-    const shareId = crypto.randomUUID(),
-      buffer = document.createElement("canvas");
-    let stopped = false,
-      timer: ReturnType<typeof setTimeout>;
-    function stop() {
-      if (stopped) return;
-      stopped = true;
-      clearTimeout(timer);
-      stream.getTracks().forEach((t) => t.stop());
-      el.srcObject = null;
-      setSharing(false);
-      setFrame("");
-      void post("frame", "", { shareId });
-    }
-    stopShare.current = stop;
-    stream.getVideoTracks()[0].onended = stop;
-    el.srcObject = stream;
-    setSharing(true);
-    async function capture() {
-      if (stopped) return;
-      if (el.videoWidth && el.readyState >= 2) {
-        const scale = Math.min(1, 1280 / el.videoWidth, 900 / el.videoHeight);
-        buffer.width = Math.round(el.videoWidth * scale);
-        buffer.height = Math.round(el.videoHeight * scale);
-        buffer
-          .getContext("2d")
-          .drawImage(el, 0, 0, buffer.width, buffer.height);
-        const ok = await post("frame", buffer.toDataURL("image/jpeg", 0.76), {
-          shareId,
-        });
-        if (stopped) {
-          void post("frame", "", { shareId });
-          return;
-        }
-        if (!ok) {
-          stop();
-          return;
-        }
-      }
-      timer = setTimeout(capture, 140);
-    }
-    try {
-      await el.play();
-      await capture();
-    } catch {
-      stop();
-    }
   }
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -252,7 +162,7 @@ export function Board({
   return (
     <div className="split">
       <div className="stack" style={{ alignContent: "start" }}>
-        <video ref={video} hidden muted playsInline autoPlay />
+        {panel}
         <div className="row">
           <span className="chip">{connected ? "Live" : "Connecting…"}</span>
           <button
@@ -264,10 +174,6 @@ export function Board({
           </button>
           {teacher && (
             <>
-              <button onClick={share}>
-                <MonitorUp size={16} />
-                {sharing ? "Stop sharing" : "Share screen"}
-              </button>
               <button
                 className="btn-ghost"
                 aria-label="Clear"
@@ -284,13 +190,6 @@ export function Board({
           )}
         </div>
         {error && <p role="alert">{error}</p>}
-        {frame && (
-          <img
-            alt="Shared screen"
-            style={{ width: "100%", maxHeight: "70vh", objectFit: "contain" }}
-            src={frame}
-          />
-        )}
         <canvas
           ref={canvas}
           width={900}

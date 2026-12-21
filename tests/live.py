@@ -10,6 +10,14 @@ password = secrets.token_urlsafe(18)
 def run(b):
     def page():
         p = b.new_context(base_url=root).new_page()
+        p.context.grant_permissions(["camera", "microphone"], origin=root)
+        p.add_init_script("""window.pcs=[];
+        window.RTCPeerConnection=class extends RTCPeerConnection{
+         constructor(config){
+          super(sessionStorage.getItem("testNoRoute")?{iceTransportPolicy:"relay",iceServers:[]}:config)
+          window.pcs.push(this)
+         }
+        }""")
         p.set_default_timeout(12000)
         return p
 
@@ -58,7 +66,8 @@ def run(b):
         expect(tab.locator(".chip")).to_have_text("Live")
     assert s.url == f.url
     room = s.url.split("/")[-1]
-    for kind in ["clear", "frame"]:
+    expect(s.get_by_role("button", name="Share screen")).to_have_count(0)
+    for kind in ["clear", "frame", "media", "signal"]:
         assert not s.request.post(
             "/api/live",
             data=dict(
@@ -96,6 +105,54 @@ def run(b):
         f.click("button[aria-label=Clear]")
         for tab in [s, f]:
             tab.wait_for_function(ink.replace("=> document", "=> !document"))
+
+    def click(tab, name):
+        tab.get_by_role("button", name=name, exact=True).click()
+
+    def media(tab):
+        tab.wait_for_function("""async()=>{
+          const pc=pcs.find(p=>p.connectionState==='connected')
+          if(!pc)return false
+          const reports=[...(await pc.getStats()).values()].filter(r=>r.type==='inbound-rtp')
+          return reports.some(r=>r.kind==='audio'&&r.totalAudioEnergy>0&&r.packetsReceived>5)&&reports.some(r=>r.kind==='video'&&r.framesDecoded>6)
+        }""")
+        tab.wait_for_function("""()=>{
+          const v=document.querySelector('video[aria-label$="QA camera"]')
+          const a=document.querySelector('video[aria-label$="QA audio"]')
+          return v?.videoWidth>0&&!v.paused&&a&&!a.muted&&!a.paused&&a.currentTime>0
+        }""")
+
+    # Force an unroutable connection, restore the real configuration and retry.
+    s.evaluate("sessionStorage.setItem('testNoRoute','1')")
+    s.reload()
+    expect(s.get_by_text("Retry connection")).to_be_visible(timeout=18000)
+    s.evaluate("sessionStorage.removeItem('testNoRoute')")
+    click(s, "Retry connection")
+    print("Retry after unavailable media route")
+    for tab in [f, s]:
+        expect(tab.locator(".tiles")).to_contain_text("Muted", timeout=12000)
+        assert tab.locator("video").count() == 0
+    for tab in [f, s]:
+        click(tab, "Unmute")
+        click(tab, "Camera on")
+    for tab in [s, f]:
+        media(tab)
+    print("Bidirectional audio energy, camera decoding and playback verified")
+    for sender, receiver in [(s, f), (f, s)]:
+        click(sender, "Mute")
+        click(sender, "Camera off")
+        expect(
+            receiver.locator(
+                'video[aria-label$="QA audio"],video[aria-label$="QA camera"]'
+            )
+        ).to_have_count(0)
+        assert sender.evaluate(
+            "pcs.filter(p=>p.connectionState==='connected').every(p=>p.getSenders().every(s=>!s.track||s.track.readyState==='ended'))"
+        )
+        click(sender, "Unmute")
+        click(sender, "Camera on")
+        media(receiver)
+    print("Both directions stopped and resumed")
     source = f.context.new_page()
     source.set_content("<title>ApexCaptureQA</title><body style='background:red'>")
     f.bring_to_front()
@@ -103,8 +160,8 @@ def run(b):
     def color(idx):
         s.wait_for_function(
             """idx=>{
-            const i=document.querySelector('img[alt="Shared screen"]')
-            if(!i?.naturalWidth)return false
+            const i=document.querySelector('video[aria-label="Shared screen"]')
+            if(!i?.videoWidth)return false
             const c=document.createElement('canvas').getContext('2d')
             c.drawImage(i,0,0,1,1)
             const p=c.getImageData(0,0,1,1).data
@@ -120,7 +177,22 @@ def run(b):
     source.evaluate("document.body.style.background='blue'")
     color(2)
     print("screen colour change", round(time.monotonic() - start, 2))
-    image = s.get_by_alt_text("Shared screen")
+    image = s.locator('video[aria-label="Shared screen"]')
+    source.evaluate(
+        """()=>{let i=0;setInterval(()=>{document.body.style.background='hsl('+ ++i*8 +' 100% 50%)'},25)}"""
+    )
+    source.bring_to_front()
+    start_frames = image.evaluate("v=>v.getVideoPlaybackQuality().totalVideoFrames")
+    s.wait_for_timeout(3000)
+    fps = (
+        image.evaluate("v=>v.getVideoPlaybackQuality().totalVideoFrames") - start_frames
+    ) / 3
+    print("Student screen fps", fps)
+    assert fps > 8
+    media(s)
+    media(f)
+    source.set_content("<title>ApexCaptureQA</title><body style='background:blue'>")
+    f.bring_to_front()
     f.click("text=Stop sharing")
     expect(image).to_have_count(0)
     f.click("text=Share screen")
@@ -128,11 +200,12 @@ def run(b):
     # Rejoin while sharing and send a chat alongside the stream.
     s.reload()
     color(2)
+    media(s)
     expect(s.get_by_role("log")).to_contain_text("Go ahead")
     s.fill("[name=text]", "Screen visible")
     s.click("text=Send")
     expect(f.get_by_role("log")).to_contain_text("Screen visible")
-    assert not s.request.get("/api/live?room=board").json()["frame"]
+    assert "peers" not in s.request.get("/api/live?room=board").json()
     source.close()
     expect(image).to_have_count(0, timeout=6000)
     expect(f.get_by_role("button", name="Share screen")).to_be_visible()
@@ -147,7 +220,8 @@ def run(b):
     s.reload()
     expect(s.locator(".chip")).to_have_text("Live")
     expect(image).to_have_count(0)
-    assert "data:image/jpeg" not in (cwd / ".data/db.json").read_text()
+    saved = (cwd / ".data/db.json").read_text()
+    assert all(k not in saved for k in ["data:image/jpeg", "a=ice-ufrag", "candidate:"])
 
 
 if __name__ == "__main__":
@@ -175,7 +249,10 @@ if __name__ == "__main__":
             ],
             cwd=cwd,
             env=dict(
-                os.environ, ADMIN_EMAIL="admin@test.local", ADMIN_PASSWORD=password
+                os.environ,
+                STUN_URL="",
+                ADMIN_EMAIL="admin@test.local",
+                ADMIN_PASSWORD=password,
             ),
         )
         try:
@@ -191,6 +268,7 @@ if __name__ == "__main__":
                     w.chromium.launch(
                         executable_path=shutil.which("chromium"),
                         args=[
+                            "--use-fake-device-for-media-stream",
                             "--auto-select-tab-capture-source-by-title=ApexCaptureQA",
                             "--enable-usermedia-screen-capturing",
                             "--disable-background-timer-throttling",

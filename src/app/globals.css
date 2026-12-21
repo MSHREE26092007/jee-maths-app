@@ -494,3 +494,44 @@ td {
   max-width: 100%;
   overflow: auto;
 }
+.call .row {
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.call .btn,
+.call button {
+  font-size: 14px;
+  min-height: 40px;
+  padding: 9px 12px;
+}
+.call button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.call video {
+  width: 100%;
+  border-radius: 12px;
+  max-height: 70vh;
+  background: #1b1833;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.tiles figure {
+  padding: 8px;
+  background: #ede9ff;
+  border-radius: 14px;
+  align-self: start;
+  overflow-wrap: anywhere;
+}
+.tiles figcaption {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 4px;
+}
+.tiles video {
+  aspect-ratio: 16/9;
+}
