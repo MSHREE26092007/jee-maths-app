@@ -1,4 +1,5 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { sql } from "./storage";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { DB, Row, readDb, user, staff, mutateDb } from "./db";
 
 type Listener = (event: Row) => void;
@@ -8,6 +9,8 @@ type Room = {
   peers: Map<
     string,
     {
+      userId?: string;
+      updated?: number;
       send: Listener;
       key: string;
       name: string;
@@ -84,6 +87,7 @@ export function subscribe(
   u: Row,
   key: string,
 ) {
+  if (sql) return cloudStream(req, db, room, u, key);
   const ch = channel(room);
   if (!req.headers.get("accept")?.includes("text/event-stream"))
     return Response.json(snapshot(db, room, ch), {
@@ -107,9 +111,9 @@ export function subscribe(
           );
         };
         let ticks = 0;
-        const timer = setInterval(() => {
+        const timer = setInterval(async () => {
           if (++ticks % 5 === 0) {
-            if (!user(readDb(), key)) {
+            if (!user(await readDb(), key)) {
               close();
               return;
             }
@@ -160,14 +164,18 @@ export function subscribe(
     },
   });
 }
-export function message(key: string, b: Row) {
-  const db = readDb(),
+export async function message(key: string, b: Row) {
+  const db = await readDb(),
     u = user(db, key),
     { room, kind, text } = b;
   if (!u || !(room === "board" || db.rooms.some((x) => x.id === room)))
     throw Error("Access denied");
-  const ch = channel(room);
-
+  if (sql)
+    return withRoom(room, async (ch) => deliver(ch, u, sessionTag(key), b));
+  return deliver(channel(room), u, key, b);
+}
+async function deliver(ch: Room, u: Row, key: string, b: Row) {
+  const { kind, room, text } = b;
   if (kind === "signal" || kind === "media") {
     const peer = ch.peers.get(b.from);
     if (!peer || peer.key !== key) throw Error("Class connection expired");
@@ -201,7 +209,7 @@ export function message(key: string, b: Row) {
   }
   if (kind === "clear") {
     if (!staff(u)) throw Error("Faculty only");
-    mutateDb((d) => {
+    await mutateDb((d) => {
       d.messages = d.messages.filter(
         (m) => m.room !== room || m.kind !== "line",
       );
@@ -226,9 +234,174 @@ export function message(key: string, b: Row) {
     )
       throw Error("Invalid stroke");
   } else if (kind !== "chat") throw Error("Invalid message type");
-  const item = { kind, room, text, name: u.name };
-  mutateDb((d) => {
+  const item = { id: randomUUID(), kind, room, text, name: u.name };
+  await mutateDb((d) => {
     d.messages.push(item);
   });
   publish(ch, item);
+}
+
+// A Vercel request may reach a different instance from its event stream.
+// Serialize room changes and keep a short replay window for active listeners.
+const sessionTag = (key: string) =>
+  createHash("sha256").update(key).digest("hex");
+async function withRoom(
+  room: string,
+  fn: (ch: Room, cursor: number) => Promise<void> | void,
+) {
+  return sql.begin(async (tx) => {
+    await tx`INSERT INTO apex_live VALUES (${room},'{}') ON CONFLICT DO NOTHING`;
+    const [row] =
+      await tx`SELECT data FROM apex_live WHERE room=${room} FOR UPDATE`;
+    const now = Date.now(),
+      state = row.data;
+    const events: Row[] = (state.events || []).filter(
+      (x: Row) => x.time > now - 20000,
+    );
+    let cursor = state.cursor || 0;
+    const queue = (event: Row, target?: string) =>
+      events.push({ event, target, time: now, seq: ++cursor });
+    const ch: Room = {
+      listeners: new Map([[(e) => queue(e), ""]]),
+      hands: new Map(state.hands || []),
+      peers: new Map(),
+    };
+    for (const peer of state.peers || []) {
+      if (peer.updated > now - 15000)
+        ch.peers.set(peer.id, { ...peer, send: (e: Row) => queue(e, peer.id) });
+    }
+    if (ch.peers.size < (state.peers?.length || 0)) {
+      for (const id of ch.hands.keys())
+        if (![...ch.peers.values()].some((p) => p.userId === id))
+          ch.hands.delete(id);
+      roster(ch);
+      publish(ch, hands(ch));
+    }
+    await fn(ch, cursor);
+    if (!ch.peers.size) {
+      await tx`DELETE FROM apex_live WHERE room=${room}`;
+      return;
+    }
+    const peers = [...ch.peers].map(([id, { send, ...peer }]) => ({
+      id,
+      ...peer,
+    }));
+    const data = {
+      peers,
+      hands: [...ch.hands],
+      cursor,
+      events: events.slice(-400),
+    };
+    await tx`UPDATE apex_live SET data=${tx.json(data)} WHERE room=${room}`;
+  });
+}
+async function cloudStream(
+  req: Request,
+  db: DB,
+  room: string,
+  u: Row,
+  key: string,
+) {
+  if (!req.headers.get("accept")?.includes("text/event-stream")) {
+    const [row] =
+      await sql`SELECT data->'hands' AS hands FROM apex_live WHERE room=${room}`;
+    const ch: Room = {
+      hands: new Map(row?.hands || []),
+      listeners: new Map(),
+      peers: new Map(),
+    };
+    return Response.json(snapshot(db, room, ch), {
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+  const id = randomUUID();
+  let cursor = 0,
+    closed = false,
+    timer: ReturnType<typeof setTimeout>;
+  const stop = async () => {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timer);
+    req.signal.removeEventListener("abort", stop);
+    await withRoom(room, (ch) => {
+      ch.peers.delete(id);
+      if (
+        ![...ch.peers.values()].some((p) => p.userId === u.id) &&
+        ch.hands.delete(u.id)
+      )
+        publish(ch, hands(ch));
+      roster(ch);
+    }).catch(() => {});
+  };
+  const stream = new ReadableStream({
+    async start(controller) {
+      const encoder = new TextEncoder();
+      function send(event: Row) {
+        if (!closed)
+          controller.enqueue(
+            encoder.encode("data: " + JSON.stringify(event) + "\n\n"),
+          );
+      }
+      const start = Date.now();
+      let heartbeat = start;
+      async function poll() {
+        if (closed) return;
+        try {
+          if (Date.now() - heartbeat >= 4500) {
+            if (Date.now() - start > 285000 || !user(await readDb(), key))
+              throw Error("Reconnect");
+            heartbeat = Date.now();
+            await withRoom(room, (ch) => {
+              const peer = ch.peers.get(id);
+              if (!peer) throw Error("Expired");
+              peer.updated = heartbeat;
+            });
+            send({ kind: "ping" });
+          }
+          const [row] =
+            await sql`SELECT data->'events' AS events FROM apex_live WHERE room=${room}`;
+          if (!row || row.events[0]?.seq > cursor + 1) throw Error("Reconnect");
+          for (const e of row.events) {
+            if (e.seq <= cursor) continue;
+            if (!e.target || e.target === id) send(e.event);
+            cursor = e.seq;
+          }
+          if (!closed) timer = setTimeout(poll, 180);
+        } catch {
+          if (!closed) controller.close();
+          await stop();
+        }
+      }
+      await withRoom(room, async (ch, seq) => {
+        cursor = seq;
+        ch.peers.set(id, {
+          name: u.name,
+          key: sessionTag(key),
+          userId: u.id,
+          updated: start,
+          mic: false,
+          camera: false,
+          screen: false,
+          send: () => {},
+        });
+        send(snapshot(await readDb(), room, ch));
+        send({ kind: "welcome", id, iceServers: iceServers(id) });
+        roster(ch);
+      });
+      if (req.signal.aborted) {
+        await stop();
+        return;
+      }
+      req.signal.addEventListener("abort", stop, { once: true });
+      await poll();
+    },
+    cancel: stop,
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "private, no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
 }

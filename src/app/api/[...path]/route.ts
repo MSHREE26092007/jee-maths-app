@@ -1,3 +1,5 @@
+import { sql, unconfigured } from "@/lib/storage";
+export const maxDuration = 300;
 import { subscribe, message } from "@/lib/classroom";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -23,7 +25,7 @@ const fail = (message = "Access denied"): never => {
   throw Error(message);
 };
 export async function GET(req: NextRequest) {
-  const db = readDb(),
+  const db = await readDb(),
     u = user(db, req.cookies.get("session")?.value);
   if (!u) return new Response(null, { status: 401 });
   const room = req.nextUrl.searchParams.get("room");
@@ -32,7 +34,12 @@ export async function GET(req: NextRequest) {
       (x) => x.file === req.nextUrl.pathname.split("/").pop() && x.file,
     );
     if (!p) return new Response(null, { status: 404 });
-    return new Response(fs.readFileSync(".data/" + p.file), {
+    const content = sql
+      ? (await sql`SELECT content FROM apex_files WHERE id=${p.file}`)[0]
+          ?.content
+      : fs.readFileSync(".data/" + p.file);
+    if (!content) return new Response(null, { status: 404 });
+    return new Response(content, {
       headers: { "Content-Type": p.mime, "X-Content-Type-Options": "nosniff" },
     });
   }
@@ -41,6 +48,11 @@ export async function GET(req: NextRequest) {
   return subscribe(req, db, room, u, req.cookies.get("session").value);
 }
 export async function POST(req: NextRequest) {
+  if (unconfigured)
+    return Response.json(
+      { error: "Account storage unavailable" },
+      { status: 503 },
+    );
   const json = req.headers.get("content-type")?.includes("application/json");
   const respond = (dest: string, data: Row = {}, status = 200) =>
     json
@@ -57,6 +69,11 @@ export async function POST(req: NextRequest) {
   const key = req.cookies.get("session")?.value;
   let back = "/";
   try {
+    if (
+      process.env.VERCEL &&
+      Number(req.headers.get("content-length")) > 4200000
+    )
+      fail("Upload limit is 4 MB");
     if (Number(req.headers.get("content-length")) > 24000000)
       fail("Upload limit is 23 MB");
     const b = json
@@ -78,11 +95,12 @@ export async function POST(req: NextRequest) {
       email = str(b.email).toLowerCase(),
       password = str(b.password);
     if (a === "message") {
-      message(key, b);
+      await message(key, b);
       return respond("/live", { ok: true });
     }
     const bytes = b.file?.size ? Buffer.from(await b.file.arrayBuffer()) : null;
-    return mutateDb((db) => {
+    const upload = bytes ? { id: uid(), bytes } : undefined;
+    return await mutateDb((db) => {
       let u = user(db, key);
       if (a === "logout") {
         db.sessions = db.sessions.filter((x) => x.id !== key);
@@ -173,9 +191,8 @@ export async function POST(req: NextRequest) {
         if (bytes) {
           if (!["application/pdf", "video/mp4"].includes(b.file.type))
             fail("PDF or MP4 only");
-          p.file = uid();
+          p.file = upload.id;
           p.mime = b.file.type;
-          fs.writeFileSync(".data/" + p.file, bytes);
         }
         if (p.kind === "Class") db.rooms.unshift(p);
         else db.posts.unshift(p);
@@ -319,7 +336,7 @@ export async function POST(req: NextRequest) {
         return respond("/tests/mixed/result/" + id, t.result);
       }
       fail();
-    });
+    }, upload);
   } catch (e) {
     const error =
       e instanceof Error && e.message.length < 90

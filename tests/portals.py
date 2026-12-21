@@ -152,7 +152,12 @@ if __name__ == "__main__":
             ],
             cwd=cwd,
             env=dict(
-                os.environ, ADMIN_EMAIL="admin@test.local", ADMIN_PASSWORD=password
+                os.environ,
+                DATABASE_URL="",
+                POSTGRES_URL="",
+                VERCEL="",
+                ADMIN_EMAIL="admin@test.local",
+                ADMIN_PASSWORD=password,
             ),
         )
         try:

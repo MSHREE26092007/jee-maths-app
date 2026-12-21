@@ -1,0 +1,9 @@
+.data
+.env*
+.next
+.git
+.github
+node_modules
+tests
+*.tsbuildinfo
+.vercel

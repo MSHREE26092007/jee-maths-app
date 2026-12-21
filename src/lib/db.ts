@@ -1,3 +1,4 @@
+import { sql, init, update, unconfigured } from "./storage";
 import fs from "node:fs";
 import { randomUUID as uid, randomBytes, scryptSync } from "node:crypto";
 import { cookies } from "next/headers";
@@ -9,28 +10,26 @@ const file = ".data/db.json";
 export function hash(p: string, s = randomBytes(16).toString("hex")) {
   return s + ":" + scryptSync(p, s, 64).toString("hex");
 }
-export function readDb(): DB {
-  if (fs.existsSync(file)) {
-    const db = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (
-      !process.env.ADMIN_EMAIL ||
-      !process.env.ADMIN_PASSWORD ||
-      db.users.some((u) => u.role === "admin")
-    )
-      return db;
-    const email = process.env.ADMIN_EMAIL.toLowerCase();
-    if (!db.users.some((u) => u.email === email)) {
-      db.users.push({
-        id: uid(),
-        name: "Administrator",
-        email,
-        password: hash(process.env.ADMIN_PASSWORD),
-        role: "admin",
-      });
-      save(db);
-    }
-    return db;
-  }
+function bootstrap(db: DB) {
+  const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
+  if (
+    !ADMIN_EMAIL ||
+    !ADMIN_PASSWORD ||
+    db.users.some((x) => x.role === "admin")
+  )
+    return false;
+  const email = ADMIN_EMAIL.toLowerCase();
+  if (db.users.some((x) => x.email === email)) return false;
+  db.users.push({
+    id: uid(),
+    name: "Administrator",
+    email,
+    password: hash(ADMIN_PASSWORD),
+    role: "admin",
+  });
+  return true;
+}
+function empty(): DB {
   const db: DB = {
     users: [],
     sessions: [],
@@ -45,26 +44,59 @@ export function readDb(): DB {
     rooms: [],
     messages: [],
   };
-  const { ADMIN_EMAIL: e, ADMIN_PASSWORD: p } = process.env;
-  if (e && p)
-    db.users.push({
-      id: uid(),
-      name: "Administrator",
-      email: e.toLowerCase(),
-      password: hash(p),
-      role: "admin",
-    });
-  save(db);
+
   return db;
+}
+function local() {
+  const exists = fs.existsSync(file);
+  const db = exists ? JSON.parse(fs.readFileSync(file, "utf8")) : empty();
+  if (bootstrap(db) || !exists) save(db);
+  return db;
+}
+export async function readDb(): Promise<DB> {
+  if (unconfigured) return empty();
+  if (!sql) return local();
+  await init();
+  const [row] = await sql`SELECT data FROM apex_state WHERE id=1`;
+  if (
+    row?.data.users &&
+    (!process.env.ADMIN_EMAIL ||
+      !process.env.ADMIN_PASSWORD ||
+      row.data.users.some(
+        (x) =>
+          x.role === "admin" ||
+          x.email === process.env.ADMIN_EMAIL.toLowerCase(),
+      ))
+  )
+    return row.data;
+  return update(empty, (db) => {
+    bootstrap(db);
+    return db;
+  });
 }
 function save(db: DB) {
   fs.mkdirSync(".data", { recursive: true });
   fs.writeFileSync(file + ".tmp", JSON.stringify(db), { mode: 0o600 });
   fs.renameSync(file + ".tmp", file);
 }
-export function mutateDb<T>(fn: (db: DB) => T) {
-  const db = readDb(),
+export async function mutateDb<T>(
+  fn: (db: DB) => T,
+  upload?: { id: string; bytes: Buffer },
+): Promise<T> {
+  if (unconfigured) throw Error("Account storage is not configured");
+  if (sql)
+    return update(
+      empty,
+      (db) => {
+        bootstrap(db);
+        return fn(db);
+      },
+      upload,
+    );
+  const db = local(),
     result = fn(db);
+  if (upload && db.posts.some((x) => x.file === upload.id))
+    fs.writeFileSync(".data/" + upload.id, upload.bytes, { mode: 0o600 });
   save(db);
   return result;
 }
@@ -72,9 +104,9 @@ export function user(db: DB, key?: string) {
   const s = db.sessions.find((x) => x.id === key && x.until > Date.now());
   return db.users.find((x) => x.id === s?.userId);
 }
-export async function getSessionUser() {
+export async function getSessionUser(db: DB) {
   const key = (await cookies()).get("session")?.value;
-  return user(readDb(), key);
+  return user(db, key);
 }
 export const staff = (u: Row) => ["teacher", "admin"].includes(u.role);
 export function notify(db: DB, userId: string, text: string) {

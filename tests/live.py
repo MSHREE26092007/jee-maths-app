@@ -250,6 +250,9 @@ if __name__ == "__main__":
             cwd=cwd,
             env=dict(
                 os.environ,
+                DATABASE_URL="",
+                POSTGRES_URL="",
+                VERCEL="",
                 STUN_URL="",
                 ADMIN_EMAIL="admin@test.local",
                 ADMIN_PASSWORD=password,

@@ -1,3 +1,4 @@
+import { unconfigured } from "@/lib/storage";
 import { redirect, notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { Nav, Home, Courses, Books, Cover } from "@/components/Site";
@@ -69,8 +70,8 @@ export default async function Page({
   const path = (await params).path || [],
     [p = "", slug, mode, id] = path,
     s = await searchParams;
-  const me = await getSessionUser(),
-    db = readDb(),
+  const db = await readDb(),
+    me = await getSessionUser(db),
     u = me || {},
     role = u.role;
   if (
@@ -796,7 +797,14 @@ export default async function Page({
           <div className="eyebrow">ApexJEE Maths</div>
           <h1>{slug === "toolkit" ? "Faculty toolkit" : titles[p]}</h1>
           {s.error && <p role="alert">{s.error}</p>}
-          {content()}
+          {unconfigured && ["login", "enroll"].includes(p) ? (
+            <p>
+              Account access is waiting for database setup. Courses and the
+              library are available.
+            </p>
+          ) : (
+            content()
+          )}
         </main>
       )}
       <footer>
