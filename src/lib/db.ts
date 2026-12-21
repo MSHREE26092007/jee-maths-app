@@ -104,9 +104,12 @@ export function user(db: DB, key?: string) {
   const s = db.sessions.find((x) => x.id === key && x.until > Date.now());
   return db.users.find((x) => x.id === s?.userId);
 }
-export async function getSessionUser(db: DB) {
+export async function pageSession() {
   const key = (await cookies()).get("session")?.value;
-  return user(db, key);
+  // Never wake the database or provision an admin for anonymous page views.
+  if (!key) return { db: empty(), me: undefined };
+  const db = await readDb();
+  return { db, me: user(db, key) };
 }
 export const staff = (u: Row) => ["teacher", "admin"].includes(u.role);
 export function notify(db: DB, userId: string, text: string) {

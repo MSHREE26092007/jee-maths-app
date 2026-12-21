@@ -1,3 +1,4 @@
+import type postgres from "postgres";
 import { sql } from "./storage";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { DB, Row, readDb, user, staff, mutateDb } from "./db";
@@ -171,10 +172,18 @@ export async function message(key: string, b: Row) {
   if (!u || !(room === "board" || db.rooms.some((x) => x.id === room)))
     throw Error("Access denied");
   if (sql)
-    return withRoom(room, async (ch) => deliver(ch, u, sessionTag(key), b));
+    return withRoom(room, (ch, _cursor, tx) => deliver(ch, u, sessionTag(key), b, tx));
   return deliver(channel(room), u, key, b);
 }
-async function deliver(ch: Room, u: Row, key: string, b: Row) {
+// Do not borrow another connection while holding the room lock. Commit
+// the saved whiteboard/chat and the corresponding event together.
+async function changeMessages(tx: postgres.TransactionSql | undefined, apply: (db: DB) => void) {
+  if (!tx) return mutateDb(apply);
+  const [row] = await tx`SELECT data FROM apex_state WHERE id=1 FOR UPDATE`;
+  apply(row.data);
+  await tx`UPDATE apex_state SET data=${tx.json(row.data)} WHERE id=1`;
+}
+async function deliver(ch: Room, u: Row, key: string, b: Row, tx?: postgres.TransactionSql) {
   const { kind, room, text } = b;
   if (kind === "signal" || kind === "media") {
     const peer = ch.peers.get(b.from);
@@ -209,7 +218,7 @@ async function deliver(ch: Room, u: Row, key: string, b: Row) {
   }
   if (kind === "clear") {
     if (!staff(u)) throw Error("Faculty only");
-    await mutateDb((d) => {
+    await changeMessages(tx,(d) => {
       d.messages = d.messages.filter(
         (m) => m.room !== room || m.kind !== "line",
       );
@@ -235,7 +244,7 @@ async function deliver(ch: Room, u: Row, key: string, b: Row) {
       throw Error("Invalid stroke");
   } else if (kind !== "chat") throw Error("Invalid message type");
   const item = { id: randomUUID(), kind, room, text, name: u.name };
-  await mutateDb((d) => {
+  await changeMessages(tx,(d) => {
     d.messages.push(item);
   });
   publish(ch, item);
@@ -247,7 +256,7 @@ const sessionTag = (key: string) =>
   createHash("sha256").update(key).digest("hex");
 async function withRoom(
   room: string,
-  fn: (ch: Room, cursor: number) => Promise<void> | void,
+  fn: (ch: Room, cursor: number, tx: postgres.TransactionSql) => Promise<void> | void,
 ) {
   return sql.begin(async (tx) => {
     await tx`INSERT INTO apex_live VALUES (${room},'{}') ON CONFLICT DO NOTHING`;
@@ -277,7 +286,7 @@ async function withRoom(
       roster(ch);
       publish(ch, hands(ch));
     }
-    await fn(ch, cursor);
+    await fn(ch, cursor, tx);
     if (!ch.peers.size) {
       await tx`DELETE FROM apex_live WHERE room=${room}`;
       return;
@@ -359,9 +368,9 @@ async function cloudStream(
             send({ kind: "ping" });
           }
           const [row] =
-            await sql`SELECT data->'events' AS events FROM apex_live WHERE room=${room}`;
-          if (!row || row.events[0]?.seq > cursor + 1) throw Error("Reconnect");
-          for (const e of row.events) {
+            await sql`SELECT data->'events' AS events FROM apex_live WHERE room=${room} AND (data->>'cursor')::bigint > ${cursor}`;
+          if (row && row.events[0]?.seq > cursor + 1) throw Error("Reconnect");
+          for (const e of row?.events ?? []) {
             if (e.seq <= cursor) continue;
             if (!e.target || e.target === id) send(e.event);
             cursor = e.seq;
@@ -372,7 +381,7 @@ async function cloudStream(
           await stop();
         }
       }
-      await withRoom(room, async (ch, seq) => {
+      await withRoom(room, async (ch, seq, tx) => {
         cursor = seq;
         ch.peers.set(id, {
           name: u.name,
@@ -384,7 +393,8 @@ async function cloudStream(
           screen: false,
           send: () => {},
         });
-        send(snapshot(await readDb(), room, ch));
+        const [row] = await tx`SELECT data FROM apex_state WHERE id=1`;
+        send(snapshot(row.data, room, ch));
         send({ kind: "welcome", id, iceServers: iceServers(id) });
         roster(ch);
       });

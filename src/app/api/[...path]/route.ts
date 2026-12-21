@@ -21,12 +21,15 @@ import {
 } from "@/lib/learning-loop";
 import { day, question, plans } from "@/data/jeeData";
 import fs from "node:fs";
+class InputError extends Error {}
 const fail = (message = "Access denied"): never => {
-  throw Error(message);
+  throw new InputError(message);
 };
 export async function GET(req: NextRequest) {
+  const key = req.cookies.get("session")?.value;
+  if (!key) return new Response(null, { status: 401 });
   const db = await readDb(),
-    u = user(db, req.cookies.get("session")?.value);
+    u = user(db, key);
   if (!u) return new Response(null, { status: 401 });
   const room = req.nextUrl.searchParams.get("room");
   if (req.nextUrl.pathname.startsWith("/api/files/")) {
@@ -45,7 +48,7 @@ export async function GET(req: NextRequest) {
   }
   if (room !== "board" && !db.rooms.some((x) => x.id === room))
     return new Response(null, { status: 404 });
-  return subscribe(req, db, room, u, req.cookies.get("session").value);
+  return subscribe(req, db, room, u, key);
 }
 export async function POST(req: NextRequest) {
   if (unconfigured)
@@ -339,7 +342,7 @@ export async function POST(req: NextRequest) {
     }, upload);
   } catch (e) {
     const error =
-      e instanceof Error && e.message.length < 90
+      e instanceof InputError
         ? e.message
         : "Request failed";
     return respond(

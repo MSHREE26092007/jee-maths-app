@@ -13,8 +13,7 @@ import {
   SUBJECT_ACCENT,
 } from "@/lib/library";
 import {
-  getSessionUser,
-  readDb,
+  pageSession,
   staff,
   computeStreak,
   userXp,
@@ -70,8 +69,7 @@ export default async function Page({
   const path = (await params).path || [],
     [p = "", slug, mode, id] = path,
     s = await searchParams;
-  const db = await readDb(),
-    me = await getSessionUser(db),
+  const { db, me } = await pageSession(),
     u = me || {},
     role = u.role;
   if (
