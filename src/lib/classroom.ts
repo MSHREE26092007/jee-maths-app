@@ -12,6 +12,7 @@ type Room = {
     {
       userId?: string;
       updated?: number;
+      resumeCursor?: number;
       send: Listener;
       key: string;
       name: string;
@@ -323,7 +324,8 @@ async function cloudStream(
       headers: { "Cache-Control": "no-store" },
     });
   }
-  const id = randomUUID();
+  let id: string = randomUUID();
+  const previous = req.headers.get("last-event-id");
   let cursor = 0,
     closed = false,
     timer: ReturnType<typeof setTimeout>;
@@ -357,14 +359,28 @@ async function cloudStream(
         if (closed) return;
         try {
           if (Date.now() - heartbeat >= 4500) {
-            if (Date.now() - start > 285000 || !user(await readDb(), key))
+            if (user(await readDb(), key)?.id !== u.id)
               throw Error("Reconnect");
             heartbeat = Date.now();
+            const renew = heartbeat - start > 285000;
             await withRoom(room, (ch) => {
               const peer = ch.peers.get(id);
               if (!peer) throw Error("Expired");
               peer.updated = heartbeat;
+              if (renew) peer.resumeCursor = cursor;
             });
+            // Renew the HTTP stream before the host's five-minute limit.
+            // Keep the peer alive for the normal 15-second presence lease.
+            if (renew) {
+              if (closed) return;
+              controller.enqueue(
+                encoder.encode(`retry: 750\nid: ${id}\ndata: {"kind":"renew"}\n\n`),
+              );
+              closed = true;
+              req.signal.removeEventListener("abort", stop);
+              controller.close();
+              return;
+            }
             send({ kind: "ping" });
           }
           const [row] =
@@ -382,6 +398,23 @@ async function cloudStream(
         }
       }
       await withRoom(room, async (ch, seq, tx) => {
+        // A peer ID is public. Only the original signed-in session may
+        // resume a planned renewal, once, at the server's saved cursor.
+        if (previous) {
+          const prior = ch.peers.get(previous);
+          if (
+            prior?.resumeCursor !== undefined &&
+            prior.key === sessionTag(key) &&
+            prior.userId === u.id
+          ) {
+            id = previous;
+            cursor = prior.resumeCursor;
+            delete prior.resumeCursor;
+            prior.updated = start;
+            send({ kind: "resumed", id });
+            return;
+          }
+        }
         cursor = seq;
         ch.peers.set(id, {
           name: u.name,

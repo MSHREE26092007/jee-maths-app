@@ -110,12 +110,36 @@ export function Board({
       }
     }
     const events = new EventSource(url);
+    let renewal: ReturnType<typeof setTimeout> | undefined;
+    function cancelRenewal() {
+      clearTimeout(renewal);
+      renewal = undefined;
+    }
     events.onmessage = (e) => {
+      if (!alive) return;
+      const message = JSON.parse(e.data);
       last = Date.now();
+      if (message.kind === "renew") {
+        // EventSource reconnects with Last-Event-ID. Bound the interval
+        // during which existing media can continue without a live stream.
+        cancelRenewal();
+        renewal = setTimeout(() => {
+          cancelRenewal();
+          events.close();
+          disconnect();
+          connect(false);
+          warn("Classroom connection lost. Reload the page to rejoin.");
+        }, 10000);
+        return;
+      }
+      cancelRenewal();
       connect(true);
-      apply(JSON.parse(e.data));
+      if (message.kind !== "resumed") apply(message);
     };
     events.onerror = () => {
+      if (renewal !== undefined && events.readyState === EventSource.CONNECTING)
+        return;
+      cancelRenewal();
       connect(false);
       last = 0;
       disconnect();
@@ -142,6 +166,7 @@ export function Board({
     const timer = setInterval(() => flush(), 75);
     return () => {
       alive = false;
+      cancelRenewal();
       events.close();
       disconnect();
       clearInterval(timer);

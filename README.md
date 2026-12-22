@@ -8,7 +8,21 @@ After building, run `python tests/live.py` with Python Playwright and Chromium i
 
 The production site uses the Vercel project apexjee-maths and a separate Neon PostgreSQL database. The deployment was made from source with the CLI. No GitHub integration is required. Keep DATABASE_URL or POSTGRES_URL in production environment settings. Never commit the value or include the private .data folder. The first request initializes the schema. Application updates take a row lock, so this design is suitable for small groups. Attachments are stored separately and Vercel uploads are limited to 4 MB.
 
-The classroom uses shared database state for presence and signaling across function instances. Vercel streams reconnect after about 285 seconds and participants may need to turn media back on. A TURN server may still be required. The local browser test runners explicitly disable hosted storage.
+The classroom uses shared database state for presence and signaling across function instances. After about 285 seconds the server schedules a stream renewal. The same session can resume its peer once and replay missed events. Media continues during a scheduled renewal for up to 10 seconds. An unexpected disconnection stops media. Reload to rejoin if renewal times out. A TURN server may still be required. The local browser test runners explicitly disable hosted storage.
+
+## Live launch check
+
+Use a computer with a graphical desktop, Python 3.10+ and the four existing test accounts. The operator enters each password directly on the HTTPS login page in a separate temporary Chromium window. The check signs in to **production**, creates sessions, can prune expired sessions and attempts to sign out all four windows when finished. Use only with permission. Check the displayed domain before entering credentials. Do not send passwords or cookies through chat.
+
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python tests/launch.py
+```
+
+Use `python tests/launch.py --room /live/ROOM-ID` instead to include WebRTC. Substitute an existing empty test classroom path. Joining updates attendance and signaling. The test sends synthetic audio, video and a generated screen pattern over a direct connection and excludes TURN servers. It does not post chat, draw on the board, create rooms or change coursework. A restricted network can fail this direct-only test even if a configured relay would work.
+
+Before relying on a live class, verify a call on separate devices using the actual student and faculty networks for at least six minutes. Confirm uninterrupted audio, camera video and native tab sharing through the first renewal. Only use a relay if its availability and cost are approved. The classroom is a peer-to-peer mesh. A two-person test does not establish capacity for a full class.
 
 ## Accounts
 
