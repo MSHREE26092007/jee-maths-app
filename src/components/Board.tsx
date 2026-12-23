@@ -39,6 +39,7 @@ export function Board({
       try {
         const r = await fetch("/api/live", {
           method: "POST",
+          keepalive: kind === "leave",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action: "message",
@@ -51,6 +52,7 @@ export function Board({
         if (!r.ok) throw Error((await r.json()).error);
         return true;
       } catch (e) {
+        if (kind === "leave") return false;
         warn(e.message || "Could not send. Check your connection.");
         return false;
       }

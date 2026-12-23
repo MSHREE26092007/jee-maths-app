@@ -321,11 +321,12 @@ export async function POST(req: NextRequest) {
           }
         }
         if (a === "save") return respond(back, { saved: true });
+        const noun = wrong.length === 1 ? "mistake" : "mistakes";
         const task = wrong.length
           ? scheduleRevision(
               db,
               userId,
-              "Review " + wrong.length + " mock mistakes",
+              `Review ${wrong.length} mock ${noun}`,
               wrong,
             )
           : null;
@@ -335,7 +336,7 @@ export async function POST(req: NextRequest) {
           followUp: { mistakes: wrong.length, cards, task },
         };
         logEvent(db, u, "mock", "Mock score " + score + "/48");
-        notify(db, userId, "Mock graded · " + wrong.length + " mistakes");
+        notify(db, userId, `Mock graded · ${wrong.length} ${noun}`);
         return respond("/tests/mixed/result/" + id, t.result);
       }
       fail();

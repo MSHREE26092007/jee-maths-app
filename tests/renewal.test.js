@@ -3,7 +3,16 @@ import { createHash } from "node:crypto";
 
 // Exercise the real subscription handler without a database or a Vercel account.
 let state;
-const db = { messages: [] };
+const db = {
+  messages: [],
+  users: [{ id: "learner", role: "student" }, { id: "teacher", role: "teacher" }],
+  sessions: [
+    { id: "local", userId: "learner", until: Number.MAX_SAFE_INTEGER },
+    { id: "other", userId: "learner", until: Number.MAX_SAFE_INTEGER },
+    { id: "staff", userId: "teacher", until: Number.MAX_SAFE_INTEGER },
+  ],
+  rooms: [{ id: "demo" }],
+};
 const sql = async (strings, ...args) => {
   const statement = strings.join("?").trim();
   if (statement.startsWith("INSERT INTO apex_live")) return [];
@@ -25,7 +34,7 @@ const sql = async (strings, ...args) => {
 sql.json = (v) => v;
 sql.begin = (fn) => fn(sql);
 mock.module("../src/lib/storage", () => ({ sql, init() {}, update() {}, unconfigured: false }));
-const { subscribe } = await import("../src/lib/classroom");
+const { subscribe, message } = await import("../src/lib/classroom");
 
 function fixture() {
   const now = Date.now();
@@ -62,6 +71,36 @@ async function next(reader) {
   const { value } = await reader.read();
   return JSON.parse(new TextDecoder().decode(value).slice(6));
 }
+
+const leave = (key, from = "original") =>
+  message(key, { room: "demo", kind: "leave", from });
+
+test("leave drops only the authenticated peer and is safe to repeat", async () => {
+  fixture();
+  for (const key of ["other", "staff"]) {
+    await expect(leave(key)).rejects.toThrow("Access denied");
+    expect(state.peers).toHaveLength(1);
+    expect(state.hands).toHaveLength(1);
+  }
+  await leave("local");
+  expect(state).toEqual({});
+  await leave("local");
+  expect(state).toEqual({});
+});
+
+test("leaving one tab keeps a rejoined peer and its hand until the last tab leaves", async () => {
+  fixture();
+  state.peers.push({ ...state.peers[0], id: "next" });
+  state.peers.push({ ...state.peers[0], id: "observer", userId: "teacher" });
+  await leave("local");
+  expect(state.peers.map(p => p.id)).toEqual(["next", "observer"]);
+  expect(state.hands).toHaveLength(1);
+  expect(state.events.at(-1).event.kind).toBe("roster");
+  await leave("local", "next");
+  expect(state.hands).toEqual([]);
+  expect(state.events.at(-2).event).toEqual({kind: "hands", items: []});
+  expect(state.events.at(-1).event.peers.map(p => p.id)).toEqual(["observer"]);
+});
 
 test("renewal keeps peer identity, raised hand and media, replaying only missed events", async () => {
   fixture();

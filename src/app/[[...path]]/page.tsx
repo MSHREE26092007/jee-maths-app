@@ -624,8 +624,8 @@ export default async function Page({
             <div className="card no-print">
               <h3>Paper review</h3>
               <div className="row">
-                {link("revise#mistakes", r.wrong.length + " mistakes")}
-                {link("revise#flashcards", r.followUp.cards + " new cards")}
+                {link("revise#mistakes", `${r.wrong.length} mistake${r.wrong.length === 1 ? "" : "s"}`)}
+                {link("revise#flashcards", `${r.followUp.cards} new card${r.followUp.cards === 1 ? "" : "s"}`)}
                 {r.followUp.task && link("planner", "Revision block")}
               </div>
               <br />

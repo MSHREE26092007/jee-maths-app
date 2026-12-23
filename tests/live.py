@@ -126,6 +126,8 @@ def run(b):
     s.evaluate("sessionStorage.setItem('testNoRoute','1')")
     s.reload()
     expect(s.get_by_text("Retry connection")).to_be_visible(timeout=18000)
+    expect(s.locator(".call [role=alert]")).to_contain_text("No media connection is available")
+    expect(s.locator(".call [role=alert]")).to_contain_text("TURN relay")
     s.evaluate("sessionStorage.removeItem('testNoRoute')")
     click(s, "Retry connection")
     print("Retry after unavailable media route")
@@ -220,6 +222,16 @@ def run(b):
     s.reload()
     expect(s.locator(".chip")).to_have_text("Live")
     expect(image).to_have_count(0)
+    expect(s.get_by_role("button", name="Unmute", exact=True)).to_be_enabled()
+    with s.expect_request(
+        lambda r: r.method == "POST"
+        and r.url.endswith("/api/live")
+        and r.post_data_json.get("kind") == "leave"
+    ) as departure:
+        s.get_by_role("link", name="Leave", exact=True).click()
+    assert departure.value.post_data_json["room"] == room
+    assert departure.value.post_data_json["from"]
+    s.wait_for_url("**/live")
     saved = (cwd / ".data/db.json").read_text()
     assert all(k not in saved for k in ["data:image/jpeg", "a=ice-ufrag", "candidate:"])
 

@@ -88,6 +88,10 @@ def run(b):
     expect(fields.nth(1)).to_have_value("-50")
     s.click("text=Submit paper")
     expect(s.locator("main")).to_contain_text("Score · 3 / 48")
+    expect(s.locator('a[href="/revise#mistakes"]')).to_have_text("1 mistake")
+    expect(s.locator('a[href="/revise#flashcards"]')).to_have_text("1 new card")
+    assert "Mock graded · 1 mistake<" in s.request.get("/notifications").text()
+    assert "Review 1 mock mistake<" in s.request.get("/planner").text()
     assert o.request.get(s.url).status == 404
     s.goto("/student")
     for tab in [s, p, f, a]:

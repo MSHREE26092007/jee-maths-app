@@ -13,6 +13,7 @@ type Room = {
       userId?: string;
       updated?: number;
       resumeCursor?: number;
+      close?: () => void;
       send: Listener;
       key: string;
       name: string;
@@ -52,6 +53,17 @@ function roster(ch: Room) {
       screen,
     })),
   });
+}
+function removePeer(ch: Room, id: string) {
+  const peer = ch.peers.get(id);
+  if (!peer) return;
+  ch.peers.delete(id);
+  if (
+    ![...ch.peers.values()].some((p) => p.userId === peer.userId) &&
+    ch.hands.delete(peer.userId)
+  )
+    publish(ch, hands(ch));
+  roster(ch);
 }
 function iceServers(id: string) {
   const servers: RTCIceServer[] = [];
@@ -131,11 +143,7 @@ export function subscribe(
           try {
             controller.close();
           } catch {}
-          if (!Array.from(ch.listeners.values()).includes(u.id)) {
-            if (ch.hands.delete(u.id)) publish(ch, hands(ch));
-          }
-          ch.peers.delete(id);
-          roster(ch);
+          removePeer(ch, id);
           if (!ch.listeners.size) rooms.delete(room);
         };
         ch.listeners.set(send, u.id);
@@ -143,6 +151,8 @@ export function subscribe(
         send(snapshot(db, room, ch));
         ch.peers.set(id, {
           key,
+          userId: u.id,
+          close,
           send,
           name: u.name,
           mic: false,
@@ -186,6 +196,16 @@ async function changeMessages(tx: postgres.TransactionSql | undefined, apply: (d
 }
 async function deliver(ch: Room, u: Row, key: string, b: Row, tx?: postgres.TransactionSql) {
   const { kind, room, text } = b;
+  if (kind === "leave") {
+    // A backgrounded serverless stream may miss the HTTP abort. A late
+    // departure is harmless and must never drop a replacement connection.
+    const peer = ch.peers.get(b.from);
+    if (!peer) return;
+    if (peer.key !== key || peer.userId !== u.id) throw Error("Access denied");
+    if (peer.close) peer.close();
+    else removePeer(ch, b.from);
+    return;
+  }
   if (kind === "signal" || kind === "media") {
     const peer = ch.peers.get(b.from);
     if (!peer || peer.key !== key) throw Error("Class connection expired");
@@ -334,15 +354,7 @@ async function cloudStream(
     closed = true;
     clearTimeout(timer);
     req.signal.removeEventListener("abort", stop);
-    await withRoom(room, (ch) => {
-      ch.peers.delete(id);
-      if (
-        ![...ch.peers.values()].some((p) => p.userId === u.id) &&
-        ch.hands.delete(u.id)
-      )
-        publish(ch, hands(ch));
-      roster(ch);
-    }).catch(() => {});
+    await withRoom(room, (ch) => removePeer(ch, id)).catch(() => {});
   };
   const stream = new ReadableStream({
     async start(controller) {

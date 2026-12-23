@@ -20,6 +20,7 @@ type Peer = {
   tracks: Tracks;
   incoming: Promise<void>;
   candidates: RTCIceCandidateInit[];
+  noRoute?: boolean;
   delayed?: boolean;
   timeout?: ReturnType<typeof setTimeout>;
 };
@@ -84,7 +85,9 @@ export function useCall(
   const [, render] = useState(0);
   const refresh = useCallback(() => render((x) => x + 1), []);
   const disconnect = useCallback(() => {
+    const from = self.current;
     self.current = "";
+    if (from) void post("leave", "", { from });
     for (const p of peers.current.values()) {
       clearTimeout(p.timeout);
       p.pc.close();
@@ -93,7 +96,7 @@ export function useCall(
     Object.values(local.current).forEach((t) => t.stop());
     local.current = {};
     setPeople([]);
-  }, []);
+  }, [post]);
   useEffect(() => {
     window.addEventListener("pagehide", disconnect);
     return () => window.removeEventListener("pagehide", disconnect);
@@ -131,8 +134,12 @@ export function useCall(
         };
         function checkConnection() {
           clearTimeout(p.timeout);
-          p.delayed = pc.connectionState === "failed";
-          if (!["connected", "failed", "closed"].includes(pc.connectionState)) {
+          p.noRoute =
+            pc.iceGatheringState === "complete" &&
+            pc.connectionState !== "connected" &&
+            !pc.localDescription?.sdp.includes("a=candidate:");
+          p.delayed = p.noRoute || pc.connectionState === "failed";
+          if (!p.delayed && !["connected", "closed"].includes(pc.connectionState)) {
             p.timeout = setTimeout(() => {
               p.delayed = true;
               refresh();
@@ -141,6 +148,7 @@ export function useCall(
           refresh();
         }
         pc.onconnectionstatechange = checkConnection;
+        pc.onicegatheringstatechange = checkConnection;
         checkConnection();
         pc.ontrack = (e) => {
           const slot = slots[pc.getTransceivers().indexOf(e.transceiver)];
@@ -312,6 +320,10 @@ export function useCall(
   }
   const tracks = local.current;
   const ready = !!self.current && !busy;
+  const noRoute = people.some((x) => peers.current.get(x.id)?.noRoute);
+  const hasRelay = ice.current.some((server) =>
+    [server.urls].flat().some((url) => /^turns?:/i.test(url)),
+  );
   const panel = (
     <div className="call">
       <div className="row">
@@ -349,8 +361,12 @@ export function useCall(
       {people.some((x) => peers.current.get(x.id)?.delayed) && (
         <div role="alert">
           <p>
-            Media could not connect to everyone. A restricted network may
-            require a TURN relay. Retrying turns your devices off.
+            {noRoute
+              ? hasRelay
+                ? "No media connection is available. Check the network and TURN relay."
+                : "No media connection is available. Try another network or ask the administrator to configure a TURN relay."
+              : "Media could not connect to everyone. A restricted network may require a TURN relay."}{" "}
+            You can still use chat and the whiteboard. Retrying turns your devices off.
           </p>
           <button
             onClick={() => {
