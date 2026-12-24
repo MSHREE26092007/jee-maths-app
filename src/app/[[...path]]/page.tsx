@@ -796,7 +796,7 @@ export default async function Page({
       {!p ? (
         <Home progress={role==="student"?stats:null} />
       ) : p==="classroom" ? (
-        <Classroom signed={!!me} configured={!!process.env.OPENAI_API_KEY} doubt={s.mode==="doubt"} initial={/^[0-7]$/.test(s.topic)?Number(s.topic):0}/>
+        <Classroom signed={!!me} configured={!!process.env.GEMINI_API_KEY?.trim()} doubt={s.mode==="doubt"} initial={/^[0-7]$/.test(s.topic)?Number(s.topic):0}/>
       ) : (
         <main className="container-x">
           <div className="eyebrow">ApexJEE Maths</div>

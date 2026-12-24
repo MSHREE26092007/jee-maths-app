@@ -41,6 +41,7 @@ export default function Tutor({
   onLesson: (l: Lesson | null) => void;
   doubt: boolean;
 }) {
+  const [adultConfirmed, confirmAdult] = useState(false);
   const [turns, update] = useState<Turn[]>([]),
     [question, ask] = useState(""),
     [image, attach] = useState(""),
@@ -106,7 +107,15 @@ export default function Tutor({
   }
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if (busy || loading || (!image && !question.trim())) return;
+    if (
+      !configured ||
+      !signed ||
+      !adultConfirmed ||
+      busy ||
+      loading ||
+      (!image && !question.trim())
+    )
+      return;
     wait(true);
     warn("");
     window.speechSynthesis?.cancel();
@@ -117,7 +126,7 @@ export default function Tutor({
       const response = await fetch("/api/tutor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, image, history }),
+        body: JSON.stringify({ question, image, history, adultConfirmed }),
       });
       const lesson = await response.json();
       if (!response.ok) {
@@ -242,6 +251,16 @@ export default function Tutor({
       )}
       <form onSubmit={send}>
         <fieldset disabled={busy || loading}>
+          {configured && signed && (
+            <label className="tutor-consent">
+              <input
+                type="checkbox"
+                checked={adultConfirmed}
+                onChange={(e) => confirmAdult(e.target.checked)}
+              />
+              I’m 18 or older and using this private test environment.
+            </label>
+          )}
           <textarea
             aria-label="Maths question"
             autoFocus={doubt}
@@ -311,7 +330,10 @@ export default function Tutor({
             {signed ? (
               <button
                 disabled={
-                  !configured || listening || (!question.trim() && !image)
+                  !configured ||
+                  !adultConfirmed ||
+                  listening ||
+                  (!question.trim() && !image)
                 }
               >
                 Ask <Send size={16} />
@@ -327,8 +349,8 @@ export default function Tutor({
       {error && <p role="alert">{error}</p>}
       <small>
         {!configured
-          ? "AI offline · Server API key required. The interactive board is available."
-          : "Questions, photos and recent context go to OpenAI. Omit personal details. Check AI answers."}
+          ? "Gemini is offline. You can still explore all eight interactive lessons."
+          : "Google Gemini receives your question, photo and recent turns. On the free tier, Google may review them and use them to improve its products. Omit personal or confidential details. Check the solution."}
       </small>
     </div>
   );

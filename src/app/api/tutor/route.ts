@@ -27,16 +27,18 @@ export async function POST(req: NextRequest) {
     return error(403, "Invalid request.");
   const { me } = await pageSession();
   if (!me) return error(401, "Log in to ask a question.");
-  const key = process.env.OPENAI_API_KEY;
+  const key = process.env.GEMINI_API_KEY?.trim();
   if (!key)
     return error(
       503,
-      "The tutor needs a server API key. You can still use all eight demonstrations.",
+      "Gemini is not configured. All eight demonstrations are available.",
     );
   const length = Number(req.headers.get("content-length"));
   if (!length || length > 3500000) return error(413, "Use a smaller image.");
   const body = await req.json().catch(() => null);
-  const { question = "", image = "", history = [] } = body ?? {};
+  if (body?.adultConfirmed !== true)
+    return error(403, "Gemini is available only for adult testing.");
+  const { question = "", image = "", history = [] } = body;
   if (
     typeof question !== "string" ||
     question.length > 2400 ||
@@ -70,53 +72,87 @@ export async function POST(req: NextRequest) {
       "Please wait between requests. Limit of 30 questions per hour.",
     );
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + key,
-        "Content-Type": "application/json",
-      },
-      signal: AbortSignal.timeout(50000),
-      body: JSON.stringify({
-        model: process.env.OPENAI_TUTOR_MODEL || "gpt-4.1-mini",
-        store: false,
-        max_completion_tokens: 3000,
-        messages: [
-          { role: "system", content: instructions },
-          {
-            role: "user",
-            content: [
-              { type: "text", text: JSON.stringify({ history, question }) },
-              ...(image
-                ? [{ type: "image_url", image_url: { url: image } }]
-                : []),
-            ],
-          },
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "lesson",
-            strict: true,
-            schema: {
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      {
+        method: "POST",
+        headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(50000),
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: instructions }] },
+          contents: [
+            {
+              role: "user",
+              parts: [
+                ...(image
+                  ? [
+                      {
+                        inlineData: {
+                          mimeType: "image/jpeg",
+                          data: image.slice("data:image/jpeg;base64,".length),
+                        },
+                      },
+                    ]
+                  : []),
+                { text: JSON.stringify({ history, question }) },
+              ],
+            },
+          ],
+          generationConfig: {
+            maxOutputTokens: 4096,
+            responseMimeType: "application/json",
+            responseJsonSchema: {
               type: "object",
               properties,
               required: Object.keys(properties),
               additionalProperties: false,
             },
           },
-        },
-      }),
-    });
-    if (!response.ok)
-      return error(502, "Tutor unavailable. Check the model, key and quota.");
-    const lesson = JSON.parse(
-      (await response.json()).choices[0].message.content,
+        }),
+      },
     );
+    // Provider errors can contain request details. Only return local messages.
+    if (response.status === 429)
+      return error(
+        429,
+        "Gemini's shared quota is exhausted. Try again later or check the project's rate limits in AI Studio.",
+      );
+    if ([400, 401, 403].includes(response.status))
+      return error(
+        502,
+        "Gemini rejected the request. Check the server key, project access and region.",
+      );
+    if (!response.ok)
+      return error(502, "Gemini is unavailable. Please try again later.");
+    const result = await response.json();
+    const candidate = result.candidates?.[0];
+    if (
+      result.promptFeedback?.blockReason ||
+      candidate?.finishReason === "SAFETY"
+    )
+      return error(
+        422,
+        "Gemini could not answer this request. Try rephrasing the maths question.",
+      );
+    if (candidate?.finishReason !== "STOP")
+      return error(
+        502,
+        "Gemini did not finish the solution. Try a shorter question.",
+      );
+    const text = candidate.content.parts
+      .filter((part: { thought?: boolean }) => !part.thought)
+      .map((part: { text?: string }) => part.text)
+      .join("");
+    const lesson = JSON.parse(text);
     if (valid(lesson)) return Response.json(lesson);
-  } catch {}
+  } catch (err) {
+    if (err instanceof Error && err.name === "TimeoutError")
+      return error(504, "Gemini took too long. Please try again.");
+  }
   return error(
     502,
-    "Could not complete this solution. Try a clearer question or retry later.",
+    "Could not read the solution. Try a clearer question or retry later.",
   );
 }

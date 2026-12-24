@@ -434,3 +434,18 @@
   background: transparent;
   border: 0;
 }
+
+.tutor-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: #c6d7f6;
+  font-size: 14px;
+}
+.tutor-consent input {
+  flex: none;
+  margin-top: 4px;
+  width: 16px;
+  height: 16px;
+  accent-color: #8370ff;
+}
