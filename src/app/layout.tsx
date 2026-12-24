@@ -1,5 +1,6 @@
 import "./globals.css";
 import "katex/dist/katex.min.css";
+import "./night.css";
 export const metadata = {
   title: "ApexJEE Maths · JEE Main & Advanced",
   description:

@@ -143,7 +143,7 @@ export async function POST(req: NextRequest) {
           userId: u.id,
           until: Date.now() + 604800000,
         });
-        const r = respond("/" + u.role, { role: u.role });
+        const r = respond(b.tutor==="1"?"/classroom":"/" + u.role, { role: u.role });
         r.cookies.set("session", token, {
           httpOnly: true,
           sameSite: "lax",

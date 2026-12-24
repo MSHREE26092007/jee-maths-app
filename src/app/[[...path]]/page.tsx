@@ -1,3 +1,4 @@
+import Classroom from "@/components/lab/Board";
 import { unconfigured } from "@/lib/storage";
 import { redirect, notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
@@ -22,6 +23,7 @@ import {
 export const dynamic = "force-dynamic";
 const titles = {
   "": "Home",
+  classroom: "AI classroom",
   courses: "Courses",
   books: "Free library",
   subscription: "Choose a plan",
@@ -83,6 +85,7 @@ export default async function Page({
     !me &&
     ![
       "",
+      "classroom",
       "courses",
       "books",
       "subscription",
@@ -325,6 +328,7 @@ export default async function Page({
             {form(
               p,
               <>
+                {s.tutor==="1" && <input type="hidden" name="tutor" value="1"/>}
                 {join && (
                   <>
                     <input required name="name" placeholder="Full name" />
@@ -787,9 +791,12 @@ export default async function Page({
   }
   return (
     <>
+      <div className={!p||p==="classroom"?"night":undefined}>
       <Nav page={p} role={role} />
       {!p ? (
-        <Home />
+        <Home progress={role==="student"?stats:null} />
+      ) : p==="classroom" ? (
+        <Classroom signed={!!me} configured={!!process.env.OPENAI_API_KEY} doubt={s.mode==="doubt"} initial={/^[0-7]$/.test(s.topic)?Number(s.topic):0}/>
       ) : (
         <main className="container-x">
           <div className="eyebrow">ApexJEE Maths</div>
@@ -813,6 +820,7 @@ export default async function Page({
           {link("portal", "Portal")}
         </div>
       </footer>
+      </div>
     </>
   );
 }

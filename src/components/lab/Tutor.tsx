@@ -1,0 +1,335 @@
+"use client";
+import { useEffect, useState, useRef } from "react";
+import {
+  Camera,
+  ImagePlus,
+  Mic,
+  Send,
+  Volume2,
+  Square,
+  AudioLines,
+} from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import { Lesson } from "@/lib/tutor";
+import MathRenderer from "../MathRenderer";
+
+async function compress(file: File) {
+  if (file.size > 16000000) throw Error();
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement("canvas"),
+    scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  canvas.width = bitmap.width * scale;
+  canvas.height = bitmap.height * scale;
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "white";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const data = canvas.toDataURL("image/jpeg", 0.85);
+  if (data.length > 3000000) throw Error();
+  return data;
+}
+type Turn = { question: string; lesson: Lesson };
+export default function Tutor({
+  signed,
+  configured,
+  onLesson,
+  doubt,
+}: {
+  signed: boolean;
+  configured: boolean;
+  onLesson: (l: Lesson | null) => void;
+  doubt: boolean;
+}) {
+  const [turns, update] = useState<Turn[]>([]),
+    [question, ask] = useState(""),
+    [image, attach] = useState(""),
+    [busy, wait] = useState(false),
+    [error, warn] = useState(""),
+    [loading, load] = useState(false);
+  const reduced = useReducedMotion(),
+    [listening, listen] = useState(false),
+    [speaking, speak] = useState(false);
+  const mic = useRef<{ abort: () => void }>(null);
+  const last = turns.at(-1);
+  useEffect(
+    () => () => {
+      mic.current?.abort();
+      window.speechSynthesis?.cancel();
+    },
+    [],
+  );
+  function dictate() {
+    if (listening) {
+      mic.current?.abort();
+      return;
+    }
+    const Recognition =
+      (window as any).SpeechRecognition ||
+      (window as any).webkitSpeechRecognition;
+    if (!Recognition)
+      return warn("Voice input is unavailable here. Try keyboard dictation.");
+    const r = new Recognition();
+    mic.current = r;
+    r.lang = "en-IN";
+    r.onresult = (e) =>
+      ask((q) => (q + " " + e.results[0][0].transcript).trim().slice(0, 2400));
+    r.onerror = () =>
+      warn("Dictation stopped. Check microphone access or type instead.");
+    r.onend = () => listen(false);
+    try {
+      warn("");
+      r.start();
+      listen(true);
+    } catch {
+      warn("Microphone unavailable.");
+    }
+  }
+  function read() {
+    if (!window.speechSynthesis)
+      return warn("Read aloud is unavailable in this browser.");
+    if (speaking) {
+      speechSynthesis.cancel();
+      speak(false);
+      return;
+    }
+    const l = last.lesson;
+    const utterance = new SpeechSynthesisUtterance(
+      [l.concept, l.formula, ...l.steps, l.answer]
+        .join(". ")
+        .replace(/[$\\{}]/g, " "),
+    );
+    utterance.onend = () => speak(false);
+    utterance.onerror = () => speak(false);
+    speak(true);
+    speechSynthesis.speak(utterance);
+  }
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || loading || (!image && !question.trim())) return;
+    wait(true);
+    warn("");
+    window.speechSynthesis?.cancel();
+    try {
+      const history = turns
+        .slice(-6)
+        .map((t) => JSON.stringify(t).slice(0, 6000));
+      const response = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, image, history }),
+      });
+      const lesson = await response.json();
+      if (!response.ok) {
+        warn(lesson.error);
+        return;
+      }
+      update([
+        ...turns,
+        {
+          question: question || (image ? "Photographed question" : ""),
+          lesson,
+        },
+      ]);
+      ask("");
+      attach("");
+      onLesson(lesson);
+    } catch {
+      warn("Connection interrupted. Please try again.");
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="panel tutor">
+      <div className="row">
+        <div className={"voice " + (busy || speaking ? "pulse" : "")}>
+          <AudioLines />
+        </div>
+        <div>
+          <strong>Apex AI</strong>
+          <br />
+          <small>
+            {listening
+              ? "Listening…"
+              : busy
+                ? "Analysing…"
+                : doubt
+                  ? "Instant doubts"
+                  : "Maths tutor"}
+          </small>
+        </div>
+      </div>
+      {turns.length > 1 && (
+        <details>
+          <summary>Earlier questions ({turns.length - 1})</summary>
+          {turns.slice(0, -1).map(({ question, lesson }, i) => (
+            <div key={i}>
+              <b>{question}</b>
+              {[
+                lesson.concept,
+                lesson.formula,
+                ...lesson.steps,
+                lesson.answer,
+              ].map((s, j) => (
+                <p key={j}>
+                  <MathRenderer content={s} />
+                </p>
+              ))}
+            </div>
+          ))}
+        </details>
+      )}
+      {busy ? (
+        <p className="pulse" role="status">
+          Question received · Analysing the problem…
+        </p>
+      ) : last ? (
+        <div key={turns.length} aria-live="polite">
+          <p>{last.question}</p>
+          {[
+            last.lesson.concept,
+            last.lesson.formula,
+            ...last.lesson.steps,
+            last.lesson.answer,
+          ].map((s, i, all) => (
+            <motion.div
+              className={i === all.length - 1 ? "result" : "step"}
+              key={i}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{
+                delay: reduced ? 0 : i * 0.26,
+                duration: reduced ? 0 : 0.25,
+              }}
+            >
+              <small>
+                {i === 0
+                  ? "Concept"
+                  : i === 1
+                    ? "Formula"
+                    : i === all.length - 1
+                      ? "Final answer"
+                      : "Step " + (i - 1)}
+              </small>
+              <MathRenderer content={s} />
+            </motion.div>
+          ))}
+          <div className="row">
+            <button className="glass" onClick={read}>
+              {speaking ? <Square size={16} /> : <Volume2 size={16} />}
+              {speaking ? "Stop" : "Read aloud"}
+            </button>
+            <button
+              className="glass"
+              onClick={() => {
+                window.speechSynthesis?.cancel();
+                update([]);
+                onLesson(null);
+                ask("");
+                attach("");
+              }}
+            >
+              New question
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p>
+          What are you working on? Type a problem or add a photo of your
+          working.
+        </p>
+      )}
+      <form onSubmit={send}>
+        <fieldset disabled={busy || loading}>
+          <textarea
+            aria-label="Maths question"
+            autoFocus={doubt}
+            maxLength={2400}
+            rows={3}
+            placeholder={
+              last
+                ? "Ask a follow-up…"
+                : "Try “Why is the slope of y = x² equal to 2x?”"
+            }
+            value={question}
+            onChange={(e) => ask(e.target.value)}
+          />
+          {image && (
+            <div className="row">
+              <img width="92" alt="Attached question" src={image} />
+              <button
+                className="glass"
+                type="button"
+                onClick={() => attach("")}
+              >
+                Remove
+              </button>
+            </div>
+          )}
+          <div className="row">
+            {[false, true].map((camera) => (
+              <label
+                key={String(camera)}
+                className="glass"
+                title={camera ? "Take photo" : "Upload image"}
+              >
+                {camera ? <Camera size={18} /> : <ImagePlus size={18} />}
+                <input
+                  className="sr-only"
+                  type="file"
+                  aria-label={camera ? "Take photo" : "Upload image"}
+                  accept="image/*"
+                  capture={camera ? "environment" : undefined}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    load(true);
+                    warn("");
+                    attach("");
+                    try {
+                      attach(await compress(file));
+                    } catch {
+                      warn("Choose a readable photo under 16 MB.");
+                    } finally {
+                      load(false);
+                    }
+                  }}
+                />
+              </label>
+            ))}
+            <button
+              type="button"
+              aria-label="Dictate question"
+              aria-pressed={listening}
+              className="glass"
+              onClick={dictate}
+            >
+              <Mic size={18} />
+            </button>
+            {signed ? (
+              <button
+                disabled={
+                  !configured || listening || (!question.trim() && !image)
+                }
+              >
+                Ask <Send size={16} />
+              </button>
+            ) : (
+              <a className="btn" href="/login?tutor=1">
+                Log in
+              </a>
+            )}
+          </div>
+        </fieldset>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      <small>
+        {!configured
+          ? "AI offline · Server API key required. The interactive board is available."
+          : "Questions, photos and recent context go to OpenAI. Omit personal details. Check AI answers."}
+      </small>
+    </div>
+  );
+}

@@ -22,22 +22,24 @@ export const MathRenderer: React.FC<MathRendererProps> = ({
     if (!content) return '';
 
     // If whole string is intended as single pure equation
-    if (content.startsWith('$$') && content.endsWith('$$') && content.length > 4) {
+    if (/^\$\$[^$]+\$\$$/.test(content)) {
       try {
         return katex.renderToString(content.slice(2, -2).trim(), {
           displayMode: true,
           throwOnError: false,
+          maxSize: 20,
         });
       } catch (e) {
         return `<span class="text-jee-coral font-mono text-sm">${escapeHtml(content)}</span>`;
       }
     }
 
-    if (content.startsWith('$') && content.endsWith('$') && content.length > 2) {
+    if (/^\$[^$]+\$$/.test(content)) {
       try {
         return katex.renderToString(content.slice(1, -1).trim(), {
           displayMode: inline ? false : false,
           throwOnError: false,
+          maxSize: 20,
         });
       } catch (e) {
         return `<span class="text-jee-coral font-mono text-sm">${escapeHtml(content)}</span>`;
@@ -80,6 +82,7 @@ export const MathRenderer: React.FC<MathRendererProps> = ({
         const rendered = katex.renderToString(mathText, {
           displayMode: isDisplay,
           throwOnError: false,
+          maxSize: 20,
         });
         parts.push(rendered);
       } catch (err) {

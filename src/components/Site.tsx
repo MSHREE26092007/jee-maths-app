@@ -7,12 +7,22 @@ import {
   BookOpen,
   GraduationCap,
 } from "lucide-react";
-import Diagram from "./Diagram";
+import Ring from "./lab/Ring";
+import { topics } from "@/lib/tutor";
+import {
+  Sparkles,
+  Box,
+  MessageCircleQuestion,
+  ArrowUpRight,
+  Camera,
+  Target,
+} from "lucide-react";
 import { courses } from "@/data/jeeData";
 import { LIBRARY, SUBJECT_ACCENT } from "@/lib/library";
 export function Nav({ page, role }: { page: string; role?: string }) {
   const links = [
     "Home",
+    "Classroom",
     "Courses",
     "Library",
     "Subscription",
@@ -182,34 +192,160 @@ export function Books({ books }: { books: typeof LIBRARY }) {
     </div>
   );
 }
-export function Home() {
+export function Home({ progress }: { progress?: React.ReactNode }) {
   return (
-    <>
-      <div className="hero">
-        <div className="container-x">
+    <main>
+      <div className="sky">
+        <div className="container-x stage">
           <div>
-            <div className="eyebrow">JEE Main &amp; Advanced</div>
+            <div className="badge">
+              <Sparkles size={15} /> JEE MAIN &amp; ADVANCED
+            </div>
             <h1>
-              Master maths.
+              Your Personal
               <br />
-              <em>Ace the JEE.</em>
+              <span>AI Mathematics</span>
+              <br />
+              Teacher.
             </h1>
-            <p>
-              Live classes, focused practice and personalised revision for Class
-              11 and 12. All in one place.
-            </p>
+            <p>Learn smarter. Solve faster. Master JEE.</p>
             <div className="row">
-              <a href="/courses" className="btn">
-                Explore courses <ArrowRight size={19} />
+              <a href="/classroom" className="btn">
+                Start AI Learning <ArrowRight size={18} />
               </a>
-              <a href="/books" className="btn btn-ghost">
-                <BookOpen size={19} /> Free library
+              <a className="btn glass" href="/classroom?mode=doubt">
+                <MessageCircleQuestion size={18} />
+                Solve My Doubt
               </a>
             </div>
+            <a className="explore" href="/classroom?topic=0">
+              <Box size={19} />
+              Explore 3D Mathematics <ArrowRight size={16} />
+            </a>
           </div>
-          <Diagram />
+          <Ring />
         </div>
       </div>
+      <section className="container-x">
+        <div className="between">
+          <h2>Interactive mathematics</h2>
+          <a href="/classroom" className="accent">
+            Open classroom <ArrowRight size={16} />
+          </a>
+        </div>
+        <div className="topics">
+          {topics.map((name, i) => (
+            <a key={name} href={"/classroom?topic=" + i}>
+              <svg
+                viewBox="0 0 140 90"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.15"
+                aria-hidden
+              >
+                {Array.from({ length: 13 }, (_, j) => (
+                  <g key={j} opacity={0.38 + 0.045 * j}>
+                    {i === 0 ? (
+                      <ellipse
+                        cx="70"
+                        cy="45"
+                        rx="43"
+                        ry="20"
+                        transform={"rotate(" + j * 13 + " 70 45)"}
+                      />
+                    ) : i === 1 ? (
+                      <path
+                        d={
+                          "M12 " +
+                          (76 - j * 3) +
+                          " Q60 " +
+                          (-48 + j * 9) +
+                          " 130 " +
+                          (75 - j * 4)
+                        }
+                      />
+                    ) : i === 2 ? (
+                      <path
+                        d={
+                          "M" +
+                          (12 + j * 9) +
+                          " 78v-" +
+                          (12 + 48 * Math.sin(j / 4))
+                        }
+                        strokeWidth="5"
+                      />
+                    ) : i === 3 ? (
+                      <path
+                        d="M22 73L105 35l-8 12m8-12l-15 -1"
+                        transform={"rotate(" + (j * 4 - 20) + " 22 73)"}
+                      />
+                    ) : i === 4 ? (
+                      <rect
+                        x={23 + j * 3}
+                        y="14"
+                        width="56"
+                        height="60"
+                        transform="skewX(13)"
+                      />
+                    ) : i === 5 ? (
+                      <path
+                        d={"M10 44Q44 " + (-45 + j * 6) + " 70 44T130 44"}
+                      />
+                    ) : i === 6 ? (
+                      <circle cx={35 + j * 6} cy="45" r="26" />
+                    ) : (
+                      <path
+                        d={
+                          "M" +
+                          (16 + j * 9) +
+                          " 80v-" +
+                          65 * Math.exp(-((j - 6) ** 2) / 9)
+                        }
+                        strokeWidth="6"
+                      />
+                    )}
+                  </g>
+                ))}
+              </svg>
+              <b>{name}</b>
+              <ArrowUpRight size={17} />
+            </a>
+          ))}
+        </div>
+      </section>
+      <section className="container-x grid3">
+        <a className="card" href="/classroom?mode=doubt">
+          <Camera />
+          <h3>Instant doubts</h3>
+          <p>Photograph a question, review each step and ask a follow-up.</p>Ask
+          Apex AI →
+        </a>
+        <a className="card" href="/practice">
+          <Target />
+          <h3>JEE Main</h3>
+          <p>Build speed with daily numerical questions and revision.</p>Daily
+          practice →
+        </a>
+        <a className="card" href="/courses/12">
+          <GraduationCap />
+          <h3>JEE Advanced</h3>
+          <p>Study calculus, vectors and probability in the Class 12 course.</p>
+          Explore course →
+        </a>
+      </section>
+      <section className="container-x between">
+        <div>
+          <h2>Student performance</h2>
+          {progress || (
+            <p>
+              Sign in as a student to see your streak, XP and practice progress.
+            </p>
+          )}
+        </div>
+        <a href="/dashboard" className="btn">
+          Dashboard <ArrowRight size={17} />
+        </a>
+      </section>
       <section className="container-x">
         <div className="eyebrow">Our courses</div>
         <div className="between">
@@ -230,6 +366,6 @@ export function Home() {
         </div>
         <Books books={[LIBRARY[0], LIBRARY[12], LIBRARY[19], LIBRARY[24]]} />
       </section>
-    </>
+    </main>
   );
 }
