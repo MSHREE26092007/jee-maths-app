@@ -103,6 +103,10 @@ function trace(c: Canvas, x: Ink, asset?: Asset) {
       ctx.lineTo(0, 180);
       ctx.stroke();
       ctx.strokeStyle = x.color;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-180, -180, 360, 360);
+      ctx.clip();
       ctx.lineWidth = surface ? 1.4 : 3;
       ctx.beginPath();
       if (surface) {
@@ -123,18 +127,29 @@ function trace(c: Canvas, x: Ink, asset?: Asset) {
           ctx.lineTo(i, -34 * (k * X * X + m * X + n));
         }
       ctx.stroke();
+      ctx.restore();
       ctx.font = "16px Inter";
-      ctx.fillText(
-        (surface ? "z = " : "y = ") +
-          k +
-          "x² + " +
-          m +
-          (surface ? "y²" : "x") +
-          " + " +
-          n,
-        -165,
-        193,
+      const units = ["x²", surface ? "y²" : "x", ""];
+      const formula = [k, m, n].reduce(
+        (label: string, value: number, index: number) => {
+          if (!value) return label;
+          const sign = label
+            ? value < 0
+              ? " − "
+              : " + "
+            : value < 0
+              ? "−"
+              : "";
+          const factor =
+            units[index] && Math.abs(value) === 1
+              ? ""
+              : String(Math.abs(value));
+          return label + sign + factor + units[index];
+        },
+        "",
       );
+      ctx.fillText((surface ? "z = " : "y = ") + (formula || "0"), -165, 203);
+      ctx.beginPath(); // Do not stroke the curve again outside the clip.
       break;
     }
     default:
@@ -163,7 +178,7 @@ async function raster(room: string, x: Ink): Promise<Asset> {
     left: "-10000px",
     top: "0",
     fontSize: "24px",
-    padding: "6px",
+    padding: "6px 10px 24px 6px",
     color: x.color,
     width: "max-content",
   });
@@ -177,6 +192,12 @@ async function raster(room: string, x: Ink): Promise<Asset> {
   try {
     await document.fonts.ready;
     return await html2canvas(tag, {
+      // The font metric probe must be inline. Tailwind makes images block-level.
+      onclone(doc) {
+        const style = doc.createElement("style");
+        style.textContent = "img {display:inline !important}";
+        doc.head.append(style);
+      },
       scale: 2,
       logging: false,
       backgroundColor: null,
