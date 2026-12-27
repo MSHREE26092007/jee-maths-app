@@ -37,3 +37,38 @@ jobs:
           echo "Studio $studio, tutor $tutor"
           test "$studio" = 403
           test "$tutor" = 401
+
+  isolated-livekit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+      - name: Build the app and check attendance and access rules
+        run: |
+          bun install --frozen-lockfile
+          bun test
+          bun run build
+      - name: Prepare Firefox, recording checks and a loopback LiveKit server
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/classroom"
+          source "$RUNNER_TEMP/classroom/bin/activate"
+          pip install playwright
+          python -m playwright install --with-deps firefox
+          command -v ffprobe || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          docker run -d --network host --name classroom-sfu livekit/livekit-server:v1.14.1 --dev --bind 127.0.0.1
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:7880/
+      - name: Test admission, LiveKit media, recording, replay and attendance
+        env:
+          STUDIO_LOCAL_LIVEKIT: '1'
+        run: "$RUNNER_TEMP/classroom/bin/python -u tests/studio.py"

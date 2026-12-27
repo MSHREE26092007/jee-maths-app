@@ -1,10 +1,12 @@
 """Run after bun run build with Python Playwright and Firefox installed."""
 
-import os, secrets, shutil, socket, subprocess, tempfile, time
+import csv, os, secrets, shutil, socket, subprocess, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 password = secrets.token_urlsafe(18)
+# Use only a loopback server in development mode. Never join a real classroom.
+local_livekit = os.getenv("STUDIO_LOCAL_LIVEKIT") == "1"
 
 
 def run(b):
@@ -64,6 +66,7 @@ def run(b):
     room=f.url.split("/")[-1]
     api="/api/studio?room="+room
     assert outside.request.get(api).status==403
+    assert f.request.get(api).json()["conference"] is local_livekit
     assert s.request.get("/api/live?room="+room).status==404
     click(f,"Test camera")
     f.wait_for_function("document.querySelector('main video').videoWidth>0")
@@ -82,9 +85,11 @@ def run(b):
         click(p,"Camera on")
     for p in (s,f):
         p.wait_for_function("""async()=>{
-          const pc=pcs.find(p=>p.connectionState==='connected')
-          if(!pc)return false
-          const reports=[...(await pc.getStats()).values()].filter(r=>r.type==='inbound-rtp')
+          const connected=pcs.filter(p=>p.connectionState==='connected')
+          if(!connected.length)return false
+          // LiveKit separates subscribed and published tracks across connections.
+          const stats=await Promise.all(connected.map(async pc=>[...(await pc.getStats()).values()]))
+          const reports=stats.flat().filter(r=>r.type==='inbound-rtp')
           return reports.some(r=>r.kind==='audio'&&r.totalAudioEnergy>0&&r.packetsReceived>5)&&reports.some(r=>r.kind==='video'&&r.framesDecoded>6)
         }""")
     print("two-way audio and video OK")
@@ -157,7 +162,10 @@ def run(b):
     click(f,"People")
     with f.expect_download() as event:
         click(f,"CSV")
-    assert "Student QA" in event.value.path().read_text()
+    with event.value.path().open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 1 and rows[0]["Name"] == "Student QA"
+    assert int(rows[0]["Visits"]) == 1 and int(rows[0]["Seconds"]) > 0
     click(f,"End class")
     expect(s.locator("main")).to_contain_text("Class recap",timeout=8000)
     s.locator("video").evaluate("(el)=>el.play()")
@@ -205,7 +213,9 @@ if __name__ == "__main__":
             cwd=cwd,
             env=dict(
                 os.environ,
-                LIVEKIT_URL="",
+                LIVEKIT_URL="ws://127.0.0.1:7880" if local_livekit else "",
+                LIVEKIT_API_KEY="devkey" if local_livekit else "",
+                LIVEKIT_API_SECRET="secret" if local_livekit else "",
                 DATABASE_URL="",
                 POSTGRES_URL="",
                 VERCEL="",
