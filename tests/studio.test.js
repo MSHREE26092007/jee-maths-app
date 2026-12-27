@@ -66,6 +66,25 @@ test("attendance excludes waiting, expired intervals and late exits from another
   expect(attendance(db, r)[0]).toMatchObject({ seconds: 30, visits: 2 });
   expect(attendance(db, r)[1].seconds).toBe(0);
 });
+test("a heartbeat racing with the end of class returns the recap without adding time", () => {
+  const { db, r, run } = room();
+  run(teacher, "admit", { target: "a" }, 2);
+  run(learner, "beat", {}, 12);
+  run(teacher, "end", {}, 18);
+  const final = attendance(db, r);
+  expect(final[0]).toMatchObject({ present: false, seconds: 16, visits: 1 });
+  run(learner, "beat", {}, 19);
+  run(teacher, "beat", {}, 20);
+  expect(view(db, r, learner, learner.id)).toMatchObject({
+    ended: r.ended,
+    joined: false,
+    seconds: 16,
+  });
+  expect(attendance(db, r)).toEqual(final);
+  expect(() => run(learner, "beat", { tab: "another" }, 21)).toThrow();
+  expect(() => run(outsider, "beat", {}, 21)).toThrow();
+  expect(() => run(learner, "join", {}, 21)).toThrow();
+});
 test("private doubts, answers, roster and active recordings are protected", () => {
   const { db, r, run } = room();
   run(teacher, "admit", { target: "a" });

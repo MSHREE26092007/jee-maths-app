@@ -188,6 +188,10 @@ export function operate(db: DB, r: Row, u: Row, b: Row, now = Date.now()) {
     id = u.id,
     act = b.act;
   requireRoom(invited(r, u));
+  // A heartbeat may already be in flight when the teacher ends the lesson.
+  // Return the recap for that tab without extending attendance or rejoining.
+  if (act === "beat" && r.ended && b.tab && r.members?.[id]?.tab === b.tab)
+    return;
   r.members ??= {};
   r.roster ??= [];
   r.starts ??= now;
