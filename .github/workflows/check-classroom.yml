@@ -1,0 +1,39 @@
+name: Check the ApexJEE classroom deployment
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/check-classroom.yml
+
+permissions: {}
+
+jobs:
+  public-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify the production homepage and maths board
+        run: |
+          set -euo pipefail
+          for page in / /classroom; do
+            code=$(curl -sS --max-time 25 --retry 1 -o "$RUNNER_TEMP/page" -w '%{http_code}' "https://apexjee-maths.vercel.app$page")
+            echo "$page $code"
+            test "$code" = 200
+            grep -qi 'ApexJEE' "$RUNNER_TEMP/page"
+          done
+          grep -qi 'Interactive board' "$RUNNER_TEMP/page"
+      - name: Verify guests are sent to login for live classes
+        run: |
+          set -euo pipefail
+          result=$(curl -sS --max-time 25 --retry 1 -o /dev/null -w '%{http_code} %{redirect_url}' https://apexjee-maths.vercel.app/live)
+          test "$result" = "307 https://apexjee-maths.vercel.app/login"
+      - name: Verify the classroom and tutor APIs reject anonymous access
+        run: |
+          set -euo pipefail
+          studio=$(curl -sS --max-time 25 --retry 1 -o /dev/null -w '%{http_code}' 'https://apexjee-maths.vercel.app/api/studio?room=public-access-check')
+          tutor=$(curl -sS --max-time 25 -H 'Content-Type: application/json' --data '{}' -o /dev/null -w '%{http_code}' https://apexjee-maths.vercel.app/api/tutor)
+          echo "Studio $studio, tutor $tutor"
+          test "$studio" = 403
+          test "$tutor" = 401
