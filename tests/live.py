@@ -56,14 +56,22 @@ def run(b):
     s = login("student")
     f.goto("/teacher/toolkit?tab=Class")
     f.fill("[name=title]", "Live QA")
+    f.check("[name=roster]")
+    f.select_option("[name=waiting]","open")
     f.click("button")
     f.wait_for_url("**/live")
     s.goto("/live")
-    for tab in [s, f]:
+    for tab in [f, s]:
         tab.click("text=Live QA")
+        tab.get_by_role("button", name="Start class" if tab==f else "Join class",exact=True).click()
         tab.wait_for_selector("canvas")
         tab.on("pageerror", lambda error: print("JS error", error))
         expect(tab.locator(".chip")).to_have_text("Live")
+    f.get_by_text("People",exact=True).click()
+    f.get_by_text("Invite to speak",exact=True).click()
+    f.get_by_text("Allow drawing",exact=True).click()
+    f.get_by_text("Chat",exact=True).click()
+    s.get_by_label("Drawing tool").wait_for()
     assert s.url == f.url
     room = s.url.split("/")[-1]
     expect(s.get_by_role("button", name="Share screen")).to_have_count(0)
@@ -101,6 +109,7 @@ def run(b):
         sender.mouse.up()
         sender.wait_for_timeout(180)
         receiver.reload()
+        receiver.get_by_role("button",name="Enter studio" if receiver==f else "Join class",exact=True).click()
         receiver.wait_for_function(ink)
         f.click("button[aria-label=Clear]")
         for tab in [s, f]:
@@ -125,6 +134,7 @@ def run(b):
     # Force an unroutable connection, restore the real configuration and retry.
     s.evaluate("sessionStorage.setItem('testNoRoute','1')")
     s.reload()
+    s.get_by_role("button",name="Join class",exact=True).click()
     expect(s.get_by_text("Retry connection")).to_be_visible(timeout=18000)
     expect(s.locator(".call [role=alert]")).to_contain_text("No media connection is available")
     expect(s.locator(".call [role=alert]")).to_contain_text("TURN relay")
@@ -201,6 +211,7 @@ def run(b):
     color(2)
     # Rejoin while sharing and send a chat alongside the stream.
     s.reload()
+    s.get_by_role("button",name="Join class",exact=True).click()
     color(2)
     media(s)
     expect(s.get_by_role("log")).to_contain_text("Go ahead")
@@ -220,6 +231,7 @@ def run(b):
     expect(image).to_have_count(0, timeout=6000)
     print("stop, restart and close passed")
     s.reload()
+    s.get_by_role("button",name="Join class",exact=True).click()
     expect(s.locator(".chip")).to_have_text("Live")
     expect(image).to_have_count(0)
     expect(s.get_by_role("button", name="Unmute", exact=True)).to_be_enabled()
@@ -262,6 +274,7 @@ if __name__ == "__main__":
             cwd=cwd,
             env=dict(
                 os.environ,
+                LIVEKIT_URL="",
                 DATABASE_URL="",
                 POSTGRES_URL="",
                 VERCEL="",

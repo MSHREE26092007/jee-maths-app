@@ -70,6 +70,18 @@ def check_media(pages, room):
     for page in (faculty, student):
         page.add_init_script(script)
         page.goto(ORIGIN + room)
+        if page==faculty:
+            page.get_by_role("button",name=re.compile("^(Start class|Enter studio)$")).click()
+        else:
+            page.get_by_role("button",name="Join class",exact=True).click()
+            faculty.get_by_role("button",name=re.compile("^People")).click()
+            if not page.locator("canvas").count():
+                try:
+                    faculty.get_by_role("button",name="Admit",exact=True).click(timeout=7500)
+                except Exception:
+                    if not page.locator("canvas").count():
+                        raise
+            faculty.get_by_role("button",name="Invite to speak",exact=True).click()
         page.locator("canvas").wait_for()
         page.locator("main .chip").filter(has_text=re.compile("^Live$")).first.wait_for()
     for page in (faculty, student):

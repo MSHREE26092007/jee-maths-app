@@ -3,6 +3,8 @@ import { sql } from "./storage";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { DB, Row, readDb, user, staff, mutateDb } from "./db";
 
+import { access, host, requireRoom } from "./studio";
+import { validInk, ink } from "./ink";
 type Listener = (event: Row) => void;
 type Room = {
   listeners: Map<Listener, string>;
@@ -11,6 +13,7 @@ type Room = {
     string,
     {
       userId?: string;
+      teacher?: boolean;
       updated?: number;
       resumeCursor?: number;
       close?: () => void;
@@ -45,13 +48,18 @@ function hands(ch: Room) {
 function roster(ch: Room) {
   publish(ch, {
     kind: "roster",
-    peers: Array.from(ch.peers, ([id, { name, mic, camera, screen }]) => ({
-      id,
-      name,
-      mic,
-      camera,
-      screen,
-    })),
+    peers: Array.from(
+      ch.peers,
+      ([id, { name, mic, camera, screen, teacher, userId }]) => ({
+        userId,
+        teacher,
+        id,
+        name,
+        mic,
+        camera,
+        screen,
+      }),
+    ),
   });
 }
 function removePeer(ch: Room, id: string) {
@@ -85,9 +93,9 @@ function iceServers(id: string) {
 function snapshot(db: DB, room: string, ch: Room) {
   return {
     kind: "snapshot",
-    lines: db.messages
-      .filter((m) => m.room === room && m.kind === "line")
-      .map((m) => m.text),
+    lines: db.messages.filter(
+      (m) => m.room === room && m.kind === "line" && !m.hidden,
+    ),
     chat: db.messages
       .filter((m) => m.room === room && m.kind === "chat")
       .slice(-100),
@@ -127,7 +135,8 @@ export function subscribe(
         let ticks = 0;
         const timer = setInterval(async () => {
           if (++ticks % 5 === 0) {
-            if (!user(await readDb(), key)) {
+            const current = await readDb();
+            if (!access(current, room, user(current, key))) {
               close();
               return;
             }
@@ -152,6 +161,7 @@ export function subscribe(
         ch.peers.set(id, {
           key,
           userId: u.id,
+          teacher: staff(u),
           close,
           send,
           name: u.name,
@@ -180,21 +190,42 @@ export async function message(key: string, b: Row) {
   const db = await readDb(),
     u = user(db, key),
     { room, kind, text } = b;
-  if (!u || !(room === "board" || db.rooms.some((x) => x.id === room)))
+  if (
+    !u ||
+    !(room === "board" || db.rooms.some((x) => x.id === room)) ||
+    (kind !== "leave" && !access(db, room, u))
+  )
     throw Error("Access denied");
+  const r = db.rooms.find((x) => x.id === room);
+  if (r && kind === "media" && b.mic)
+    requireRoom(
+      r.members[u.id].speak,
+      "Raise your hand to request the microphone",
+    );
   if (sql)
-    return withRoom(room, (ch, _cursor, tx) => deliver(ch, u, sessionTag(key), b, tx));
+    return withRoom(room, (ch, _cursor, tx) =>
+      deliver(ch, u, sessionTag(key), b, tx),
+    );
   return deliver(channel(room), u, key, b);
 }
 // Do not borrow another connection while holding the room lock. Commit
 // the saved whiteboard/chat and the corresponding event together.
-async function changeMessages(tx: postgres.TransactionSql | undefined, apply: (db: DB) => void) {
+async function changeMessages(
+  tx: postgres.TransactionSql | undefined,
+  apply: (db: DB) => void,
+) {
   if (!tx) return mutateDb(apply);
   const [row] = await tx`SELECT data FROM apex_state WHERE id=1 FOR UPDATE`;
   apply(row.data);
   await tx`UPDATE apex_state SET data=${tx.json(row.data)} WHERE id=1`;
 }
-async function deliver(ch: Room, u: Row, key: string, b: Row, tx?: postgres.TransactionSql) {
+async function deliver(
+  ch: Room,
+  u: Row,
+  key: string,
+  b: Row,
+  tx?: postgres.TransactionSql,
+) {
   const { kind, room, text } = b;
   if (kind === "leave") {
     // A backgrounded serverless stream may miss the HTTP abort. A late
@@ -237,35 +268,87 @@ async function deliver(ch: Room, u: Row, key: string, b: Row, tx?: postgres.Tran
     publish(ch, hands(ch));
     return;
   }
-  if (kind === "clear") {
-    if (!staff(u)) throw Error("Faculty only");
-    await changeMessages(tx,(d) => {
-      d.messages = d.messages.filter(
-        (m) => m.room !== room || m.kind !== "line",
-      );
+  if (["clear", "undo", "redo"].includes(kind)) {
+    requireRoom(staff(u));
+    await changeMessages(tx, (d) => {
+      requireRoom(access(d, room, u));
+      const r = d.rooms.find((x) => x.id === room);
+      const page = r?.page || 0;
+      const same = (m: Row) =>
+        m.room === room && m.kind === "line" && ink(m).page === page;
+      if (kind === "clear") d.messages = d.messages.filter((m) => !same(m));
+      else {
+        const lines = d.messages.filter(same);
+        const selected =
+          kind === "undo"
+            ? lines.filter((m) => !m.hidden).at(-1)
+            : lines.find((m) => m.hidden);
+        if (selected)
+          for (const m of lines)
+            if (
+              ink(m).group === ink(selected).group &&
+              m.userId === selected.userId
+            )
+              m.hidden = kind === "undo";
+      }
     });
-    publish(ch, { kind });
+    publish(ch, { kind: "refresh" });
     return;
   }
-  if (typeof text !== "string" || !text.trim() || text.length > 2000)
-    throw Error("Invalid message");
-  if (kind === "line") {
-    const points = JSON.parse(text);
-    if (
-      !Array.isArray(points) ||
-      !points.length ||
-      points.length > 140 ||
-      points.some(
-        (pair) =>
-          !Array.isArray(pair) ||
-          pair.length !== 2 ||
-          !pair.every(Number.isFinite),
-      )
-    )
-      throw Error("Invalid stroke");
-  } else if (kind !== "chat") throw Error("Invalid message type");
-  const item = { id: randomUUID(), kind, room, text, name: u.name };
-  await changeMessages(tx,(d) => {
+  requireRoom(
+    typeof text === "string" &&
+      text.trim() &&
+      text.length <= (kind === "line" ? 4000 : 2000),
+    "Invalid message",
+  );
+  requireRoom(kind === "line" || kind === "chat");
+  const item = {
+    id: randomUUID(),
+    kind,
+    room,
+    text,
+    name: u.name,
+    userId: u.id,
+    teacher: staff(u),
+  };
+  await changeMessages(tx, (d) => {
+    requireRoom(access(d, room, u));
+    if (kind === "line") {
+      const r = d.rooms.find((x) => x.id === room);
+      if (r)
+        requireRoom(
+          host(r, u) || r.members[u.id].draw,
+          "Ask the teacher for board access",
+        );
+      const x = JSON.parse(text);
+      requireRoom(
+        validInk(x) && x.page === (r?.page || 0),
+        "Invalid drawing or page changed",
+      );
+      if (x.tool === "Slide")
+        requireRoom(
+          r &&
+            host(r, u) &&
+            r.assets?.some((a: Row) => a.kind === "slide" && a.id === x.value),
+        );
+      if (["Graph", "Surface"].includes(x.tool)) {
+        const params = JSON.parse(x.value);
+        requireRoom(
+          Array.isArray(params) &&
+            params.length === 4 &&
+            params.every((n) => Number.isFinite(n) && Math.abs(n) <= 20),
+        );
+      }
+      d.messages = d.messages.filter(
+        (m) =>
+          !(
+            m.room === room &&
+            m.kind === "line" &&
+            m.hidden &&
+            ink(m).page === x.page
+          ),
+      );
+    }
     d.messages.push(item);
   });
   publish(ch, item);
@@ -277,7 +360,11 @@ const sessionTag = (key: string) =>
   createHash("sha256").update(key).digest("hex");
 async function withRoom(
   room: string,
-  fn: (ch: Room, cursor: number, tx: postgres.TransactionSql) => Promise<void> | void,
+  fn: (
+    ch: Room,
+    cursor: number,
+    tx: postgres.TransactionSql,
+  ) => Promise<void> | void,
 ) {
   return sql.begin(async (tx) => {
     await tx`INSERT INTO apex_live VALUES (${room},'{}') ON CONFLICT DO NOTHING`;
@@ -371,7 +458,8 @@ async function cloudStream(
         if (closed) return;
         try {
           if (Date.now() - heartbeat >= 4500) {
-            if (user(await readDb(), key)?.id !== u.id)
+            const current = await readDb();
+            if (!access(current, room, user(current, key)))
               throw Error("Reconnect");
             heartbeat = Date.now();
             const renew = heartbeat - start > 285000;
@@ -386,7 +474,9 @@ async function cloudStream(
             if (renew) {
               if (closed) return;
               controller.enqueue(
-                encoder.encode(`retry: 750\nid: ${id}\ndata: {"kind":"renew"}\n\n`),
+                encoder.encode(
+                  `retry: 750\nid: ${id}\ndata: {"kind":"renew"}\n\n`,
+                ),
               );
               closed = true;
               req.signal.removeEventListener("abort", stop);
@@ -432,6 +522,7 @@ async function cloudStream(
           name: u.name,
           key: sessionTag(key),
           userId: u.id,
+          teacher: staff(u),
           updated: start,
           mic: false,
           camera: false,

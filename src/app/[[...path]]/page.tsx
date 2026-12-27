@@ -1,3 +1,8 @@
+import { Exam } from "@/components/Exam";
+import { Progress, Formulas } from "@/components/Progress";
+import { archive, archiveURL } from "@/lib/exams";
+import Lobby, { Listings, Roster } from "@/components/live/Lobby";
+import { host, invited } from "@/lib/studio";
 import Classroom from "@/components/lab/Board";
 import { unconfigured } from "@/lib/storage";
 import { redirect, notFound } from "next/navigation";
@@ -13,13 +18,7 @@ import {
   ACCESS,
   SUBJECT_ACCENT,
 } from "@/lib/library";
-import {
-  pageSession,
-  staff,
-  computeStreak,
-  userXp,
-  Row,
-} from "@/lib/db";
+import { pageSession, staff, computeStreak, userXp, Row } from "@/lib/db";
 export const dynamic = "force-dynamic";
 const titles = {
   "": "Home",
@@ -131,6 +130,11 @@ export default async function Page({
       </form>
     );
   }
+  const students = staff(u)
+    ? db.users
+        .filter((x) => x.role === "student")
+        .map(({ id, name, email }) => ({ id, name, email }))
+    : [];
   const child = db.users.find((x) => x.id === u.child && x.role === "student");
   const mine = (x: Row) => x.userId === (role === "parent" ? child?.id : u.id);
   const events = db.events.filter(mine),
@@ -328,7 +332,9 @@ export default async function Page({
             {form(
               p,
               <>
-                {s.tutor==="1" && <input type="hidden" name="tutor" value="1"/>}
+                {s.tutor === "1" && (
+                  <input type="hidden" name="tutor" value="1" />
+                )}
                 {join && (
                   <>
                     <input required name="name" placeholder="Full name" />
@@ -393,6 +399,11 @@ export default async function Page({
             {role === "student" && (
               <div>
                 {stats}
+                <Progress
+                  db={db}
+                  id={role === "parent" ? child?.id : u.id}
+                  parent={role === "parent"}
+                />
                 {activity(events)}
               </div>
             )}
@@ -491,6 +502,7 @@ export default async function Page({
                         accept="video/mp4,application/pdf"
                       />
                     )}
+                    {kind === "Class" && <Roster students={students} />}
                     <button>Publish {kind}</button>
                   </>,
                 )}
@@ -552,9 +564,128 @@ export default async function Page({
         );
       }
       case "practice":
-        return <Practice start={count} chapter={s.chapter || ""} />;
+        return (
+          <>
+            <Practice start={count} chapter={s.chapter || ""} />
+            <Formulas />
+            {link("tests/archive", "Previous-year questions")}
+          </>
+        );
       case "tests": {
         const attempts = db.attempts.filter(mine);
+        if (slug === "archive") {
+          const list = archive.filter(
+            (x) =>
+              (!s.year || x.year === +s.year) &&
+              (!s.chapter || x.chapter === s.chapter) &&
+              (!s.level || x.level === s.level),
+          );
+          return (
+            <div className="stack">
+              <h2>JEE Advanced · Previous years</h2>
+              <p>
+                Adapted from the official English Paper 1. Difficulty ratings
+                are estimates. Each selected question adds four minutes.
+              </p>
+              <form className="row">
+                {["year", "chapter", "level"].map((k) => (
+                  <select key={k} name={k} defaultValue={s[k]} aria-label={k}>
+                    <option value="">All {k}s</option>
+                    {options([...new Set(archive.map((x) => String(x[k])))])}
+                  </select>
+                ))}
+                <button>Filter</button>
+              </form>
+              {list.length ? (
+                form(
+                  "new-exam",
+                  <>
+                    <input name="mode" type="hidden" value="archive" />
+                    {list.map((q) => (
+                      <div key={q.id} className="card stack">
+                        <label>
+                          <input
+                            type="checkbox"
+                            name="ids"
+                            value={q.id}
+                            defaultChecked
+                          />{" "}
+                          {q.year} · Q{q.number} · {q.chapter} · {q.level}
+                        </label>
+                        <MathRenderer content={q.front} />
+                        <a
+                          className="accent"
+                          target="_blank"
+                          rel="noreferrer"
+                          href={archiveURL(q.year)}
+                        >
+                          Official paper
+                        </a>
+                      </div>
+                    ))}
+                    <button>Practise selected questions</button>
+                  </>,
+                )
+              ) : (
+                <p>No questions match these filters.</p>
+              )}
+              <a href="https://jeeadv.ac.in/archive.html" className="accent">
+                All original papers
+              </a>
+            </div>
+          );
+        }
+        if (slug === "timed") {
+          const t = attempts.find((x) => x.mode && x.id === mode);
+          if (!t) notFound();
+          if (!t.result)
+            return (
+              <Exam
+                id={t.id}
+                now={Date.now()}
+                deadline={t.deadline}
+                answers={t.answers}
+                questions={t.items.map(
+                  ({ id, front, options, multiple, chapter }: Row) => ({
+                    id,
+                    front,
+                    options,
+                    multiple,
+                    chapter,
+                  }),
+                )}
+              />
+            );
+          return (
+            <div className="stack">
+              <h2>
+                Score · {t.result.score} / {4 * t.items.length}
+              </h2>
+              {t.result.expired && (
+                <p>Time expired. Saved answers were graded.</p>
+              )}
+              {link("revise", "Review mistakes")}
+              {t.items.map((q: Row, i: number) => (
+                <div key={q.id} className="card stack">
+                  <b>
+                    Q{i + 1} · {q.chapter}
+                  </b>
+                  <MathRenderer content={q.front} />
+                  {q.options?.map((v: string, j: number) => (
+                    <span key={j}>
+                      {"ABCD"[j]} · {v}
+                    </span>
+                  ))}
+                  <strong>
+                    Your answer · {t.answers[q.id] || "Skipped"} · Correct ·{" "}
+                    {q.answer}
+                  </strong>
+                  <MathRenderer content={q.solution} />
+                </div>
+              ))}
+            </div>
+          );
+        }
         if (!slug)
           return (
             <>
@@ -566,22 +697,69 @@ export default async function Page({
                 </p>
                 {form("start", <button>Start mock test</button>)}
               </div>
-              {attempts.map((x) => (
-                <div className="card" key={x.id}>
-                  {link(
-                    "tests/mixed/" +
-                      (x.result ? "result" : "attempt") +
-                      "/" +
-                      x.id,
-                    x.result
-                      ? "View result · " + x.result.score + "/48"
-                      : "Continue attempt",
-                  )}
+              <div className="grid3">
+                {["main", "advanced"].map((mode) => (
+                  <div key={mode} className="card stack">
+                    <h3>JEE {mode === "main" ? "Main" : "Advanced"}</h3>
+                    <p>
+                      Maths practice · 60 minutes ·{" "}
+                      {mode === "main"
+                        ? "20 single-choice and 5 numerical"
+                        : "4 single-choice, 6 multiple-correct and 8 numerical"}{" "}
+                      questions. +4 correct, −1 incorrect, −2 incorrect
+                      multiple, 0 blank. Exact answers only.
+                    </p>
+                    {form(
+                      "new-exam",
+                      <>
+                        <input type="hidden" name="mode" value={mode} />
+                        <button>
+                          Start {mode === "main" ? "Main" : "Advanced"}
+                        </button>
+                      </>,
+                    )}
+                  </div>
+                ))}
+                <div className="card stack">
+                  <h3>Previous years</h3>
+                  <p>
+                    Browse official questions by year, chapter and difficulty.
+                  </p>
+                  {link("tests/archive", "Choose questions")}
                 </div>
-              ))}
+              </div>
+              {attempts
+                .filter((x) => x.mode)
+                .map((x) => (
+                  <div className="card" key={x.id}>
+                    {link(
+                      "tests/timed/" + x.id,
+                      x.mode +
+                        " · " +
+                        (x.result
+                          ? "Score " + x.result.score + "/" + 4 * x.items.length
+                          : "Continue test"),
+                    )}
+                  </div>
+                ))}
+              {attempts
+                .filter((x) => !x.mode)
+                .map((x) => (
+                  <div className="card" key={x.id}>
+                    {link(
+                      "tests/mixed/" +
+                        (x.result ? "result" : "attempt") +
+                        "/" +
+                        x.id,
+                      x.result
+                        ? "View result · " + x.result.score + "/48"
+                        : "Continue attempt",
+                    )}
+                  </div>
+                ))}
             </>
           );
-        const t = attempts.find((x) => x.id === id);
+        const t = attempts.find((x) => !x.mode && x.id === id);
         if (!t) notFound();
         const r = t.result,
           qs = Array.from({ length: 12 }, (_, i) => question(t.base + i));
@@ -628,8 +806,14 @@ export default async function Page({
             <div className="card no-print">
               <h3>Paper review</h3>
               <div className="row">
-                {link("revise#mistakes", `${r.wrong.length} mistake${r.wrong.length === 1 ? "" : "s"}`)}
-                {link("revise#flashcards", `${r.followUp.cards} new card${r.followUp.cards === 1 ? "" : "s"}`)}
+                {link(
+                  "revise#mistakes",
+                  `${r.wrong.length} mistake${r.wrong.length === 1 ? "" : "s"}`,
+                )}
+                {link(
+                  "revise#flashcards",
+                  `${r.followUp.cards} new card${r.followUp.cards === 1 ? "" : "s"}`,
+                )}
                 {r.followUp.task && link("planner", "Revision block")}
               </div>
               <br />
@@ -656,45 +840,48 @@ export default async function Page({
       }
       case "revise":
         return (
-          <div className="split">
-            {[mistakes, cards].map((list, i) => (
-              <div id={i ? "flashcards" : "mistakes"} key={i}>
-                <h2>{i ? "Flashcards" : "Mistakes"}</h2>
-                {empty(list, "Nothing due today.")}
-                {list.map((m) => (
-                  <div key={m.id} className="card stack">
-                    {link("practice?chapter=" + m.chapter, m.chapter)}
-                    <small>{m.source}</small>
-                    <MathRenderer content={m.front} />
-                    <details>
-                      <summary>Show solution</summary>
-                      <p>Answer · {m.answer}</p>
-                      <MathRenderer content={m.solution} />
-                    </details>
-                    {i
-                      ? form("card", <button>Reviewed</button>, m.id)
-                      : form(
-                          "mistake-grade",
-                          <>
-                            {["again", "hard", "good", "easy"].map((g) => (
-                              <button
-                                key={g}
-                                name="grade"
-                                value={g}
-                                className="btn-ghost"
-                              >
-                                {g}
-                              </button>
-                            ))}
-                          </>,
-                          m.id,
-                          "row",
-                        )}
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
+          <>
+            <Formulas />
+            <div className="split">
+              {[mistakes, cards].map((list, i) => (
+                <div id={i ? "flashcards" : "mistakes"} key={i}>
+                  <h2>{i ? "Flashcards" : "Mistakes"}</h2>
+                  {empty(list, "Nothing due today.")}
+                  {list.map((m) => (
+                    <div key={m.id} className="card stack">
+                      {link("practice?chapter=" + m.chapter, m.chapter)}
+                      <small>{m.source}</small>
+                      <MathRenderer content={m.front} />
+                      <details>
+                        <summary>Show solution</summary>
+                        <p>Answer · {m.answer}</p>
+                        <MathRenderer content={m.solution} />
+                      </details>
+                      {i
+                        ? form("card", <button>Reviewed</button>, m.id)
+                        : form(
+                            "mistake-grade",
+                            <>
+                              {["again", "hard", "good", "easy"].map((g) => (
+                                <button
+                                  key={g}
+                                  name="grade"
+                                  value={g}
+                                  className="btn-ghost"
+                                >
+                                  {g}
+                                </button>
+                              ))}
+                            </>,
+                            m.id,
+                            "row",
+                          )}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </>
         );
       case "planner":
         return (
@@ -741,25 +928,53 @@ export default async function Page({
             ))}
           </>
         );
-      case "live":
-      case "whiteboard": {
-        if (p === "whiteboard" || slug) {
-          if (slug && !db.rooms.some((r) => r.id === slug)) notFound();
+      case "whiteboard":
+        return role === "parent" ? (
+          redirect("/parent")
+        ) : (
+          <Board room="board" teacher={staff(u)} userId={u.id} />
+        );
+      case "live": {
+        const rooms = db.rooms.filter((r) => invited(r, u));
+        if (slug) {
+          const r = rooms.find((x) => x.id === slug);
+          if (!r || mode) notFound();
           return (
-            <Board room={slug || "board"} teacher={staff(u)} userId={u.id} />
+            <Lobby
+              room={slug}
+              userId={u.id}
+              teacher={host(r, u)}
+              title={r.title}
+              starts={r.starts || Date.parse(r.date)}
+            />
           );
         }
+        if (role === "parent") return redirect("/parent");
         return (
-          <>
-            {staff(u) && link("teacher/toolkit?tab=Class", "Start a class")}
-            {empty(db.rooms, "No classes have been posted.")}
-            {db.rooms.map((x) => (
-              <div className="card" key={x.id}>
-                {link("live/" + x.id, x.title)}
-                <p>{x.text}</p>
-              </div>
-            ))}
-          </>
+          <Listings
+            students={students}
+            teacher={staff(u)}
+            items={rooms
+              .map((r) => ({
+                id: r.id,
+                title: r.title,
+                text: r.text,
+                starts: r.starts || Date.parse(r.date),
+                started: r.started,
+                ended: r.ended,
+                private: r.private,
+                minutes: r.minutes || 60,
+                count: r.roster?.length || 0,
+                roster: staff(u) ? r.roster || [] : [],
+                seconds: Math.floor((r.members?.[u.id]?.ms || 0) / 1000),
+                replays: r.records?.filter((x: Row) => x.done).length || 0,
+              }))
+              .sort(
+                (a, b) =>
+                  Number(!!a.ended) - Number(!!b.ended) ||
+                  (a.ended ? b.ended - a.ended : a.starts - b.starts),
+              )}
+          />
         );
       }
       case "announcements":
@@ -791,35 +1006,44 @@ export default async function Page({
   }
   return (
     <>
-      <div className={!p||p==="classroom"?"night":undefined}>
-      <Nav page={p} role={role} />
-      {!p ? (
-        <Home progress={role==="student"?stats:null} />
-      ) : p==="classroom" ? (
-        <Classroom signed={!!me} configured={!!process.env.GEMINI_API_KEY?.trim()} doubt={s.mode==="doubt"} initial={/^[0-7]$/.test(s.topic)?Number(s.topic):0}/>
-      ) : (
-        <main className="container-x">
-          <div className="eyebrow">ApexJEE Maths</div>
-          <h1>{slug === "toolkit" ? "Faculty toolkit" : titles[p]}</h1>
-          {s.error && <p role="alert">{s.error}</p>}
-          {unconfigured && ["login", "enroll"].includes(p) ? (
-            <p>
-              Account access is waiting for database setup. Courses and the
-              library are available.
-            </p>
-          ) : (
-            content()
-          )}
-        </main>
-      )}
-      <footer>
-        <div className="container-x between">
-          <b>ApexJEE Maths</b>
-          {link("courses", "Courses")}
-          {link("resources", "Resources")}
-          {link("portal", "Portal")}
-        </div>
-      </footer>
+      <div className={!p || p === "classroom" ? "night" : undefined}>
+        <Nav page={p} role={role} />
+        {!p ? (
+          <Home progress={role === "student" ? stats : null} />
+        ) : p === "classroom" ? (
+          <Classroom
+            signed={!!me}
+            configured={!!process.env.GEMINI_API_KEY?.trim()}
+            doubt={s.mode === "doubt"}
+            initial={/^[0-7]$/.test(s.topic) ? Number(s.topic) : 0}
+          />
+        ) : (
+          <main
+            className={
+              p === "live" && slug ? "container-x live-room" : "container-x"
+            }
+          >
+            <div className="eyebrow">ApexJEE Maths</div>
+            <h1>{slug === "toolkit" ? "Faculty toolkit" : titles[p]}</h1>
+            {s.error && <p role="alert">{s.error}</p>}
+            {unconfigured && ["login", "enroll"].includes(p) ? (
+              <p>
+                Account access is waiting for database setup. Courses and the
+                library are available.
+              </p>
+            ) : (
+              content()
+            )}
+          </main>
+        )}
+        <footer>
+          <div className="container-x between">
+            <b>ApexJEE Maths</b>
+            {link("courses", "Courses")}
+            {link("resources", "Resources")}
+            {link("portal", "Portal")}
+          </div>
+        </footer>
       </div>
     </>
   );

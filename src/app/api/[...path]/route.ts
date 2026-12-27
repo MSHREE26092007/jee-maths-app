@@ -1,5 +1,7 @@
+import { analysis, newExam, saveExam } from "@/lib/exams";
 import { sql, unconfigured } from "@/lib/storage";
 export const maxDuration = 300;
+import { access, addClass, RoomError } from "@/lib/studio";
 import { subscribe, message } from "@/lib/classroom";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -46,8 +48,7 @@ export async function GET(req: NextRequest) {
       headers: { "Content-Type": p.mime, "X-Content-Type-Options": "nosniff" },
     });
   }
-  if (room !== "board" && !db.rooms.some((x) => x.id === room))
-    return new Response(null, { status: 404 });
+  if (!access(db, room, u)) return new Response(null, { status: 404 });
   return subscribe(req, db, room, u, key);
 }
 export async function POST(req: NextRequest) {
@@ -81,7 +82,13 @@ export async function POST(req: NextRequest) {
       fail("Upload limit is 23 MB");
     const b = json
       ? await req.json()
-      : Object.fromEntries(await req.formData());
+      : await req
+          .formData()
+          .then((f) => ({
+            ...Object.fromEntries(f),
+            roster: f.getAll("roster"),
+            ids: f.getAll("ids"),
+          }));
     const a =
         b.action === "paper"
           ? b.paperAction === "submit"
@@ -143,7 +150,9 @@ export async function POST(req: NextRequest) {
           userId: u.id,
           until: Date.now() + 604800000,
         });
-        const r = respond(b.tutor==="1"?"/classroom":"/" + u.role, { role: u.role });
+        const r = respond(b.tutor === "1" ? "/classroom" : "/" + u.role, {
+          role: u.role,
+        });
         r.cookies.set("session", token, {
           httpOnly: true,
           sameSite: "lax",
@@ -197,12 +206,47 @@ export async function POST(req: NextRequest) {
           p.file = upload.id;
           p.mime = b.file.type;
         }
-        if (p.kind === "Class") db.rooms.unshift(p);
-        else db.posts.unshift(p);
+        if (p.kind === "Class") {
+          addClass(db, u, { ...b, waiting: b.waiting !== "open" });
+          return respond("/live");
+        }
+        db.posts.unshift(p);
         db.users.forEach((x) => notify(db, x.id, title));
-        return respond(p.kind === "Class" ? "/live" : "/teacher/toolkit");
+        return respond("/teacher/toolkit");
       }
       if (u.role !== "student") fail();
+      if (a === "plan-day") {
+        const { weak } = analysis(db, userId);
+        for (const [label, minutes] of [
+          ["Recall formulas and mistakes", 10],
+          ["Focus practice · " + weak, 25],
+          ["Timed questions", 10],
+        ]) {
+          if (
+            !db.tasks.some(
+              (x) =>
+                x.userId === userId && x.date === day() && x.title === label,
+            )
+          )
+            db.tasks.push({
+              id: uid(),
+              userId,
+              title: label,
+              date: day(),
+              minutes,
+            });
+        }
+        return respond("/planner");
+      }
+      if (a === "new-exam") {
+        const t = { ...newExam(b.mode, b.ids), userId };
+        db.attempts.push(t);
+        return respond("/tests/timed/" + t.id, { id: t.id });
+      }
+      if (a === "save-exam" || a === "finish-exam") {
+        const done = saveExam(db, u, db.attempts.find(own), b);
+        return respond("/tests/timed/" + id, { done });
+      }
       if (a === "task" && title) {
         db.tasks.push({
           id: uid(),
@@ -267,6 +311,13 @@ export async function POST(req: NextRequest) {
           fail("Enter a number");
         const q = question(n),
           correct = q.answer === +answer;
+        (db.scores ??= []).push({
+          userId,
+          chapter: q.chapter,
+          correct,
+          date: day(),
+          source: "Practice",
+        });
         let mistakeId;
         if (!correct) {
           mistakeId = recordMistake(db, userId, q, answer, "Practice");
@@ -301,7 +352,7 @@ export async function POST(req: NextRequest) {
         return respond("/tests/mixed/attempt/" + t.id, t);
       }
       const t = db.attempts.find(own);
-      if (!t || t.result) fail();
+      if (!t || t.mode || t.result) fail();
       if (a === "save" || a === "submit") {
         const answers = b.answers || b;
         let cards = 0,
@@ -312,6 +363,13 @@ export async function POST(req: NextRequest) {
           if (answers[q.id] != null) t.answers[q.id] = str(answers[q.id]);
           const v = t.answers[q.id];
           if (a === "save" || !v) continue;
+          (db.scores ??= []).push({
+            userId,
+            chapter: q.chapter,
+            correct: +v === q.answer,
+            date: day(),
+            source: "Mock",
+          });
           if (+v === q.answer) score += 4;
           else {
             score--;
@@ -343,7 +401,7 @@ export async function POST(req: NextRequest) {
     }, upload);
   } catch (e) {
     const error =
-      e instanceof InputError
+      e instanceof InputError || e instanceof RoomError
         ? e.message
         : "Request failed";
     return respond(

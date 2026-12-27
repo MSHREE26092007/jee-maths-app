@@ -9,10 +9,17 @@ import {
   PhoneOff,
 } from "lucide-react";
 
+import { connectConference } from "./live/Conference";
+import type { Session } from "./live/client";
 const slots = ["mic", "camera", "screen"] as const;
 type Slot = (typeof slots)[number];
 type Tracks = Partial<Record<Slot, MediaStreamTrack>>;
-type Person = { id: string; name: string } & Record<Slot, boolean>;
+type Person = {
+  id: string;
+  userId: string;
+  teacher: boolean;
+  name: string;
+} & Record<Slot, boolean>;
 type Post = (kind: string, text?: string, extra?: object) => Promise<boolean>;
 type Peer = {
   pc: RTCPeerConnection;
@@ -74,7 +81,18 @@ export function useCall(
   post: Post,
   teacher: boolean,
   warn: (text: string) => void,
+  session?: Session,
+  low = false,
 ) {
+  const room = session?.room,
+    tab = session?.tab,
+    sfu = !!session?.state.conference;
+  const bridge = useRef<Awaited<ReturnType<typeof connectConference>>>(null);
+  const [offline, setOffline] = useState(false),
+    [spotlight, focus] = useState(true);
+  const canSpeak = !session || session.state.canSpeak;
+  const allowed = useRef(canSpeak);
+  allowed.current = canSpeak;
   const self = useRef(""),
     ice = useRef<RTCIceServer[]>([]),
     peers = useRef(new Map<string, Peer>()),
@@ -84,6 +102,30 @@ export function useCall(
   const [busy, setBusy] = useState(false);
   const [, render] = useState(0);
   const refresh = useCallback(() => render((x) => x + 1), []);
+  useEffect(() => {
+    if (!sfu) return;
+    let dead = false;
+    setOffline(false);
+    connectConference(room, tab, refresh, () => {
+      if (!dead) setOffline(true);
+    })
+      .then((c) => {
+        if (dead) {
+          c.close();
+          return;
+        }
+        bridge.current = c;
+        refresh();
+      })
+      .catch(() => {
+        if (!dead) setOffline(true);
+      });
+    return () => {
+      dead = true;
+      bridge.current?.close();
+      bridge.current = null;
+    };
+  }, [room, tab, sfu, refresh, retry]);
   const disconnect = useCallback(() => {
     const from = self.current;
     self.current = "";
@@ -108,10 +150,16 @@ export function useCall(
         disconnect();
         self.current = m.id;
         ice.current = m.iceServers;
+        refresh();
         return;
       }
       const from = self.current;
       if (!from) return;
+      if (sfu) {
+        if (m.kind === "roster")
+          setPeople(m.peers.filter((x: Person) => x.id !== from));
+        return;
+      }
       if (typeof RTCPeerConnection === "undefined") {
         warn("This browser does not support WebRTC.");
         return;
@@ -139,7 +187,10 @@ export function useCall(
             pc.connectionState !== "connected" &&
             !pc.localDescription?.sdp.includes("a=candidate:");
           p.delayed = p.noRoute || pc.connectionState === "failed";
-          if (!p.delayed && !["connected", "closed"].includes(pc.connectionState)) {
+          if (
+            !p.delayed &&
+            !["connected", "closed"].includes(pc.connectionState)
+          ) {
             p.timeout = setTimeout(() => {
               p.delayed = true;
               refresh();
@@ -227,7 +278,7 @@ export function useCall(
         p?.handle(m.text);
       }
     },
-    [disconnect, post, refresh],
+    [disconnect, post, refresh, sfu],
   );
 
   async function change(slot: Slot, track?: MediaStreamTrack) {
@@ -237,6 +288,10 @@ export function useCall(
       prior.onended = null;
       prior.stop();
       delete local.current[slot];
+    }
+    if (slot === "mic" && track && !allowed.current) {
+      track.stop();
+      return;
     }
     if (track) {
       local.current[slot] = track;
@@ -258,6 +313,20 @@ export function useCall(
       refresh();
       return;
     }
+    if (sfu) {
+      try {
+        await bridge.current?.change(slot, track);
+      } catch {
+        if (track) {
+          track.stop();
+          delete local.current[slot];
+          refresh();
+          void change(slot);
+        }
+        warn("Unable to publish this device. Check your class permissions.");
+      }
+      return;
+    }
     await Promise.all(
       Array.from(peers.current.values(), async (p) => {
         const sender = p.senders[slots.indexOf(slot)];
@@ -265,6 +334,20 @@ export function useCall(
       }),
     );
   }
+  useEffect(() => {
+    if (!canSpeak && local.current.mic) void change("mic");
+  }, [canSpeak]);
+  useEffect(() => {
+    const video = local.current.camera;
+    if (video)
+      void video
+        .applyConstraints({
+          width: { ideal: low ? 320 : 640 },
+          height: { ideal: low ? 180 : 360 },
+          frameRate: { ideal: low ? 8 : 24 },
+        })
+        .catch(() => warn("Camera quality could not be adjusted."));
+  }, [low]);
   async function toggle(slot: Slot) {
     const id = self.current;
     warn("");
@@ -278,8 +361,8 @@ export function useCall(
         slot === "screen"
           ? await navigator.mediaDevices.getDisplayMedia({
               video: {
-                frameRate: { ideal: 30, max: 30 },
-                width: { ideal: 1920 },
+                frameRate: { ideal: low ? 5 : 24, max: low ? 8 : 30 },
+                width: { ideal: low ? 800 : 1920 },
                 height: { ideal: 1080 },
               },
               audio: false,
@@ -295,9 +378,9 @@ export function useCall(
                   }
                 : {
                     video: {
-                      width: { ideal: 640 },
-                      height: { ideal: 360 },
-                      frameRate: { ideal: 24 },
+                      width: { ideal: low ? 320 : 640 },
+                      height: { ideal: low ? 180 : 360 },
+                      frameRate: { ideal: low ? 8 : 24 },
                     },
                   },
             );
@@ -319,17 +402,22 @@ export function useCall(
     }
   }
   const tracks = local.current;
-  const ready = !!self.current && !busy;
+  const ready =
+    !!self.current && !busy && (!sfu || (!!bridge.current && !offline));
   const noRoute = people.some((x) => peers.current.get(x.id)?.noRoute);
   const hasRelay = ice.current.some((server) =>
     [server.urls].flat().some((url) => /^turns?:/i.test(url)),
   );
   const panel = (
     <div className="call">
-      <div className="row">
+      <div className="row call-controls">
         <button
           className={tracks.mic ? "" : "btn-ghost"}
-          disabled={!ready}
+          aria-label={tracks.mic ? "Mute" : "Unmute"}
+          disabled={!ready || !canSpeak}
+          title={
+            canSpeak ? "Toggle mic" : "Raise your hand for speaking permission"
+          }
           onClick={() => toggle("mic")}
         >
           {tracks.mic ? <Mic size={17} /> : <MicOff size={17} />}
@@ -338,35 +426,66 @@ export function useCall(
         <button
           className={tracks.camera ? "" : "btn-ghost"}
           disabled={!ready}
+          aria-label={tracks.camera ? "Camera off" : "Camera on"}
           onClick={() => toggle("camera")}
         >
           {tracks.camera ? <Video size={17} /> : <VideoOff size={17} />}
           {tracks.camera ? "Camera off" : "Camera on"}
         </button>
         {teacher && (
-          <button disabled={!ready} onClick={() => toggle("screen")}>
+          <button
+            aria-label={tracks.screen ? "Stop sharing" : "Share screen"}
+            disabled={!ready}
+            onClick={() => toggle("screen")}
+          >
             <MonitorUp size={17} />
             {tracks.screen ? "Stop sharing" : "Share screen"}
           </button>
         )}
-        <a href="/live" className="btn btn-ghost" onClick={disconnect}>
+        <button className="btn-ghost" onClick={() => focus(!spotlight)}>
+          {spotlight ? "Grid" : "Spotlight"}
+        </button>
+        <button
+          className="btn-ghost mobile-panel"
+          onClick={(e) =>
+            e.currentTarget
+              .closest(".lesson")
+              ?.querySelector(".side")
+              ?.scrollIntoView({ block: "start", behavior: "smooth" })
+          }
+        >
+          Panel
+        </button>
+        <a
+          href="/live"
+          className="btn btn-ghost"
+          aria-label="Leave"
+          onClick={disconnect}
+        >
           <PhoneOff size={16} />
           Leave
         </a>
       </div>
       <small>
+        {sfu ? (bridge.current ? "LiveKit · " : "Connecting media · ") : ""}
         {people.length + 1} in room · {tracks.mic ? "Mic on" : "Mic off"} ·{" "}
         {tracks.camera ? "Camera on" : "Camera off"}
       </small>
-      {people.some((x) => peers.current.get(x.id)?.delayed) && (
+      {!canSpeak && (
+        <p className="permission">Raise your hand to request the microphone.</p>
+      )}
+      {(offline || people.some((x) => peers.current.get(x.id)?.delayed)) && (
         <div role="alert">
           <p>
-            {noRoute
-              ? hasRelay
-                ? "No media connection is available. Check the network and TURN relay."
-                : "No media connection is available. Try another network or ask the administrator to configure a TURN relay."
-              : "Media could not connect to everyone. A restricted network may require a TURN relay."}{" "}
-            You can still use chat and the whiteboard. Retrying turns your devices off.
+            {offline
+              ? "LiveKit could not connect. Check the media server."
+              : noRoute
+                ? hasRelay
+                  ? "No media connection is available. Check the network and TURN relay."
+                  : "No media connection is available. Try another network or ask the administrator to configure a TURN relay."
+                : "Media could not connect to everyone. A restricted network may require a TURN relay."}{" "}
+            You can still use chat and the whiteboard. Retrying turns your
+            devices off.
           </p>
           <button
             onClick={() => {
@@ -379,31 +498,39 @@ export function useCall(
           </button>
         </div>
       )}
-      <div className="tiles">
+      <div className={"tiles" + (spotlight ? " spotlight" : "")}>
         {tracks.camera && (
-          <figure>
+          <figure className={teacher ? "faculty" : ""}>
             <Media track={tracks.camera} label="Your camera" />
             <figcaption>You</figcaption>
           </figure>
         )}
         {people.map((x) => {
           const p = peers.current.get(x.id);
-          if (!p) return null;
+          const remote = sfu
+            ? bridge.current?.participant(x.userId)
+            : p?.tracks;
+          const hear =
+            x.teacher || !session || session.state.speakers.includes(x.userId);
+          const connected = sfu
+            ? !!remote
+            : p?.pc.connectionState === "connected";
           return (
-            <figure key={x.id}>
-              {x.camera && p.tracks.camera && (
-                <Media track={p.tracks.camera} label={x.name + " camera"} />
+            <figure key={x.id} className={x.teacher ? "faculty" : ""}>
+              {x.camera && remote?.camera && (
+                <Media track={remote.camera} label={x.name + " camera"} />
               )}
-              {x.mic && p.tracks.mic && (
-                <Media track={p.tracks.mic} label={x.name + " audio"} audio />
+              {hear && x.mic && remote?.mic && (
+                <Media track={remote.mic} label={x.name + " audio"} audio />
               )}
               <figcaption>
-                {x.name} ·{" "}
-                {p.pc.connectionState === "connected"
-                  ? x.mic
+                {x.name}
+                {x.teacher ? " · Teacher" : ""} ·{" "}
+                {connected
+                  ? x.mic && hear
                     ? "Mic on"
                     : "Muted"
-                  : p.delayed
+                  : p?.delayed
                     ? "Unavailable"
                     : "Connecting…"}
               </figcaption>
@@ -413,12 +540,14 @@ export function useCall(
       </div>
       {tracks.screen && <Media track={tracks.screen} label="Your screen" />}
       {people.map((x) => {
-        const track = peers.current.get(x.id)?.tracks.screen;
+        const track = sfu
+          ? bridge.current?.participant(x.userId)?.screen
+          : peers.current.get(x.id)?.tracks.screen;
         return x.screen && track ? (
           <Media key={x.id} track={track} label="Shared screen" />
         ) : null;
       })}
     </div>
   );
-  return { panel, receive, disconnect, retry };
+  return { panel, receive, disconnect, retry, local };
 }

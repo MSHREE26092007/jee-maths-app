@@ -1,34 +1,44 @@
 "use client";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useCall } from "./Call";
-import { Hand, Trash2 } from "lucide-react";
-type Point = [number, number];
-function draw(canvas: HTMLCanvasElement, points: Point[]) {
-  if (!canvas || !points.length) return;
-  const ctx = canvas.getContext("2d");
-  ctx.strokeStyle = ctx.fillStyle = "#4939bc";
-  ctx.lineWidth = 3;
-  ctx.lineJoin = ctx.lineCap = "round";
-  ctx.beginPath();
-  if (points.length === 1) {
-    ctx.arc(...points[0], 1.5, 0, Math.PI * 2);
-    ctx.fill();
-    return;
-  }
-  ctx.moveTo(...points[0]);
-  for (const p of points.slice(1)) ctx.lineTo(...p);
-  ctx.stroke();
-}
+import {
+  Hand,
+  Maximize2,
+  MessageCircle,
+  Users,
+  BarChart3,
+  HelpCircle,
+  FileText,
+} from "lucide-react";
+import { type Session, type Message, type State, clock } from "./live/client";
+import { Paper } from "./live/Paper";
+import { People, Quiz, Doubts, Replays } from "./live/Panels";
+import { Recorder } from "./live/Recorder";
 export function Board({
   room,
   teacher,
   userId,
+  session,
+  low,
+  setLow,
 }: {
   room: string;
   teacher: boolean;
   userId: string;
+  session?: Session;
+  low?: boolean;
+  setLow?: (b: boolean) => void;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const clean = useRef<HTMLCanvasElement>(null),
+    root = useRef<HTMLDivElement>(null);
+  const [lines, update] = useState<Message[]>([]),
+    [tab, select] = useState("Chat");
+  const [full, expand] = useState(false);
+  const [unread, count] = useState(0);
+  const active = useRef(tab);
+  active.current = tab;
+  const [k, setK] = useState(0);
+
   const [chat, setChat] = useState<{ name: string; text: string }[]>([]);
   const [hands, setHands] = useState<{ name: string; id: string }[]>([]);
   const [error, warn] = useState(""),
@@ -59,28 +69,51 @@ export function Board({
     },
     [room],
   );
-  const { panel, receive, disconnect, retry } = useCall(post, teacher, warn);
-  const pts = useRef<Point[]>([]),
-    dirty = useRef(false);
-  const pending = useRef(Promise.resolve());
-  const flush = useCallback(
-    (end = false) => {
-      if (dirty.current) {
-        const text = JSON.stringify(pts.current);
-        pending.current = pending.current.then(async () => {
-          await post("line", text);
-        });
-        dirty.current = false;
-        pts.current = pts.current.slice(-1);
-      }
-      if (end) pts.current = [];
-    },
-    [post],
+  const { panel, receive, disconnect, retry, local } = useCall(
+    post,
+    teacher,
+    warn,
+    session,
+    low,
   );
+  const s = session || {
+    room,
+    teacher,
+    userId,
+    state: { canDraw: true, page: 0, pages: 1 } as State,
+    tab: "",
+    title: "Shared whiteboard",
+    warn,
+    act: async () => false,
+  };
+  const { state, act } = s;
+  const waiting = state.people?.filter((x) => x.waiting).length;
+  const open = state.polls?.at(-1)?.until > state.serverTime;
+  const tabList = [
+    ["Chat", MessageCircle, unread],
+    ...(session
+      ? [
+          ["Quiz", BarChart3, open ? 1 : 0],
+          ["Doubts", HelpCircle, state.doubts.filter((d) => !d.reply).length],
+          ...(teacher ? [["People", Users, waiting]] : []),
+          ["Recap", FileText, 0],
+        ]
+      : []),
+  ] as const;
+  useEffect(() => {
+    if (open && !teacher) select("Quiz");
+  }, [open, teacher]);
+  useEffect(() => {
+    if (waiting) select("People");
+  }, [waiting]);
+  useEffect(() => {
+    const changed = () => expand(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", changed);
+    return () => document.removeEventListener("fullscreenchange", changed);
+  }, []);
   useEffect(() => {
     const url = "/api/live?room=" + encodeURIComponent(room);
-    const board = canvas.current;
-    const clear = () => board.getContext("2d").clearRect(0, 0, 900, 500);
+
     let alive = true,
       last = Date.now(),
       polling = false;
@@ -88,24 +121,27 @@ export function Board({
       if (!alive) return;
       switch (m.kind) {
         case "snapshot":
-          clear();
-          for (const line of m.lines) draw(board, JSON.parse(line));
+          update(m.lines);
           setChat(m.chat);
           setHands(m.hands);
           break;
         case "line":
-          draw(board, JSON.parse(m.text));
+          update((list) =>
+            list.some((x) => x.id === m.id) ? list : [...list, m],
+          );
           break;
         case "chat":
+          if (active.current !== "Chat") count((n) => n + 1);
           setChat((c) => [...c, m].slice(-100));
           break;
         case "hands":
           setHands(m.items);
           break;
-        case "clear":
-          clear();
-          dirty.current = false;
-          pts.current = [];
+        case "refresh":
+          void fetch(url, { cache: "no-store" })
+            .then((r) => r.json())
+            .then(apply)
+            .catch(() => warn("Failed to refresh the board"));
           break;
         default:
           receive(m);
@@ -165,142 +201,203 @@ export function Board({
         polling = false;
       }
     }, 600);
-    const timer = setInterval(() => flush(), 75);
+
     return () => {
       alive = false;
       cancelRenewal();
       events.close();
       disconnect();
-      clearInterval(timer);
+
       clearInterval(fallback);
     };
-  }, [room, flush, receive, disconnect, retry]);
-  function point(e: React.PointerEvent<HTMLCanvasElement>): Point {
-    const r = e.currentTarget.getBoundingClientRect();
-    return [
-      Math.round(((e.clientX - r.left) * 900) / r.width),
-      Math.round(((e.clientY - r.top) * 500) / r.height),
-    ];
-  }
+  }, [room, receive, disconnect, retry, k]);
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    log.current.scrollTop = log.current.scrollHeight;
-  }, [chat]);
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [chat, tab]);
   return (
-    <div className="split">
-      <div className="stack" style={{ alignContent: "start" }}>
-        {panel}
+    <div
+      ref={root}
+      className={"class-studio lesson" + (full ? " expanded" : "")}
+    >
+      <div className="between class-studio-head">
         <div className="row">
           <span className="chip">{connected ? "Live" : "Connecting…"}</span>
+          <strong>{s.title}</strong>
+          {session && (
+            <small>
+              {teacher ? "Host" : "Attendance · " + clock(state.seconds)}
+            </small>
+          )}
+          {state.recording && (
+            <strong className="rec">● Recording teacher</strong>
+          )}
+        </div>
+        <div className="row">
+          {session && (
+            <button
+              className="btn-ghost"
+              aria-pressed={low}
+              onClick={() => setLow(!low)}
+            >
+              {low ? "Low data on" : "Low data"}
+            </button>
+          )}
           <button
-            aria-pressed={raised}
-            onClick={() => post("hand", raised ? "down" : "up")}
+            className="btn-ghost"
+            aria-label="Full screen"
+            onClick={async () => {
+              try {
+                if (document.fullscreenElement) await document.exitFullscreen();
+                else if (!full && root.current.requestFullscreen)
+                  await root.current.requestFullscreen();
+                else expand(!full);
+              } catch {
+                expand(!full);
+              }
+            }}
           >
-            <Hand size={16} />
-            {raised ? "Lower hand" : "Raise hand"}
+            <Maximize2 size={16} />
+            {full ? "Exit" : "Focus"}
           </button>
-          {teacher && (
+          {teacher && session && (
             <>
+              <Recorder s={s} local={local} clean={clean} />
               <button
-                className="btn-ghost"
-                aria-label="Clear"
-                onClick={async () => {
-                  flush(true);
-                  await pending.current;
-                  await post("clear");
+                className="danger"
+                disabled={state.recording}
+                onClick={() => {
+                  if (
+                    confirm(
+                      "End class for everyone? This closes the lesson and publishes notes.",
+                    )
+                  )
+                    act("end");
                 }}
               >
-                <Trash2 size={18} />
-                Clear
+                End class
               </button>
             </>
           )}
         </div>
-        {error && <p role="alert">{error}</p>}
-        <canvas
-          ref={canvas}
-          width={900}
-          height={500}
-          aria-label="Shared whiteboard"
-          onPointerDown={(e) => {
-            if (!e.isPrimary) return;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            pts.current = [point(e)];
-            dirty.current = true;
-            draw(canvas.current, pts.current);
-          }}
-          onPointerMove={(e) => {
-            if (
-              !e.currentTarget.hasPointerCapture(e.pointerId) ||
-              !pts.current.length
-            )
-              return;
-            const p = point(e);
-            draw(canvas.current, [pts.current.at(-1), p]);
-            pts.current.push(p);
-            dirty.current = true;
-            if (pts.current.length === 130) flush();
-          }}
-          onLostPointerCapture={() => flush(true)}
-          onPointerUp={() => flush(true)}
-          onPointerCancel={() => flush(true)}
-        />
       </div>
-      <div>
-        {hands.length > 0 && (
-          <div className="card" aria-live="polite">
-            <b>Raised hands ({hands.length})</b>
-            {hands.map((h) => (
-              <div className="between" key={h.id}>
-                <span>{h.name}</span>
-                {teacher && (
+      {error && (
+        <div className="between" role="alert">
+          {error}
+          <button onClick={() => warn("")}>Dismiss</button>
+        </div>
+      )}
+      {!connected && (
+        <button onClick={() => setK((n) => n + 1)}>Reconnect classroom</button>
+      )}
+      <div className="lesson-grid">
+        <div className="stack class-stage">
+          {panel}
+          <div className="between">
+            <div className="row">
+              <button
+                aria-pressed={raised}
+                onClick={() => post("hand", raised ? "down" : "up")}
+              >
+                <Hand size={16} />
+                {raised ? "Lower hand" : "Raise hand"}
+              </button>
+              {session &&
+                ["👏", "👍", "💡", "Slower", "Repeat"].map((text) => (
                   <button
                     className="btn-ghost"
-                    onClick={() => post("hand", "down", { target: h.id })}
+                    key={text}
+                    onClick={() => act("react", { text })}
                   >
-                    Acknowledge
+                    {text}
                   </button>
-                )}
-              </div>
-            ))}
+                ))}
+            </div>
+            {session &&
+              state.reactions.slice(-2).map((x, i) => (
+                <small key={i}>
+                  {x.name} · {x.text}
+                </small>
+              ))}
           </div>
-        )}
-        <div className="card">
-          <h3>Class chat</h3>
-          <div
-            role="log"
-            ref={log}
-            style={{ overflowY: "auto", maxHeight: 340 }}
-          >
-            {chat.map((m, i) => (
-              <p key={i}>
-                <b>{m.name}</b> {m.text}
-              </p>
-            ))}
-          </div>
-          <form
-            className="stack"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const input = e.currentTarget.elements.namedItem(
-                "text",
-              ) as HTMLInputElement;
-              const text = input.value.trim();
-              if (!text) return;
-              input.value = "";
-              if (!(await post("chat", text)) && !input.value)
-                input.value = text;
-            }}
-          >
-            <input
-              name="text"
-              required
-              maxLength={2000}
-              placeholder="Message the class"
-            />
-            <button>Send</button>
-          </form>
+          <Paper s={s} post={post} lines={lines} clean={clean} />
         </div>
+        <aside className="side stack">
+          <div className="tabs">
+            {tabList.map(([name, Icon, n]: any) => (
+              <button
+                key={name}
+                aria-pressed={tab === name}
+                onClick={() => {
+                  select(name);
+                  if (name === "Chat") count(0);
+                }}
+              >
+                <Icon size={17} />
+                {name}
+                {!!n && <sup>{n}</sup>}
+              </button>
+            ))}
+          </div>
+          {hands.length > 0 && (
+            <div className="card" aria-live="polite">
+              <b>Raised hands ({hands.length})</b>
+              {hands.map((h) => (
+                <div className="between" key={h.id}>
+                  <span>{h.name}</span>
+                  {teacher && (
+                    <button
+                      className="btn-ghost"
+                      onClick={() => post("hand", "down", { target: h.id })}
+                    >
+                      Acknowledge
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <div hidden={tab !== "Chat"} className="discussion">
+            <h3>Class chat</h3>
+            <div
+              role="log"
+              ref={log}
+              style={{ overflowY: "auto", maxHeight: 340 }}
+            >
+              {chat.map((m, i) => (
+                <p key={i}>
+                  <b>{m.name}</b> {m.text}
+                </p>
+              ))}
+            </div>
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const input = e.currentTarget.elements.namedItem(
+                  "text",
+                ) as HTMLInputElement;
+                const text = input.value.trim();
+                if (!text) return;
+                input.value = "";
+                if (!(await post("chat", text)) && !input.value)
+                  input.value = text;
+              }}
+            >
+              <input
+                name="text"
+                required
+                maxLength={2000}
+                placeholder="Message the class"
+              />
+              <button>Send</button>
+            </form>
+          </div>
+          {tab === "Quiz" && <Quiz s={s} />}
+          {tab === "Doubts" && <Doubts s={s} />}
+          {tab === "People" && <People s={s} />}
+          {tab === "Recap" && <Replays s={s} />}
+        </aside>
       </div>
     </div>
   );

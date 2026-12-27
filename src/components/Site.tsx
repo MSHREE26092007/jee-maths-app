@@ -22,7 +22,8 @@ import { LIBRARY, SUBJECT_ACCENT } from "@/lib/library";
 export function Nav({ page, role }: { page: string; role?: string }) {
   const links = [
     "Home",
-    "Classroom",
+    "Live classes",
+    "Maths lab",
     "Courses",
     "Library",
     "Subscription",
@@ -32,7 +33,6 @@ export function Nav({ page, role }: { page: string; role?: string }) {
     "Planner",
     "Resources",
     "Whiteboard",
-    "Live",
     "Announcements",
     "Bookmarks",
     "Settings",
@@ -40,7 +40,15 @@ export function Nav({ page, role }: { page: string; role?: string }) {
   ];
   function link(x: string) {
     const path =
-      x === "Library" ? "books" : x === "Home" ? "" : x.toLowerCase();
+      x === "Live classes"
+        ? "live"
+        : x === "Maths lab"
+          ? "classroom"
+          : x === "Library"
+            ? "books"
+            : x === "Home"
+              ? ""
+              : x.toLowerCase();
     return (
       <a key={x} href={"/" + path} className={path === page ? "active" : ""}>
         {x}
@@ -60,12 +68,12 @@ export function Nav({ page, role }: { page: string; role?: string }) {
           </div>
         </a>
         <div className="links row">
-          {links.slice(0, 4).map(link)}
+          {links.slice(0, 5).map(link)}
           <details>
             <summary>
               More <ChevronDown size={15} />
             </summary>
-            <div className="menu">{links.slice(4).map(link)}</div>
+            <div className="menu">{links.slice(5).map(link)}</div>
           </details>
         </div>
         <div className="row">
