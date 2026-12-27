@@ -38,6 +38,34 @@ jobs:
           test "$studio" = 403
           test "$tutor" = 401
 
+      - name: Check the deployed login form and interactive maths board in a guest browser
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/guest"
+          source "$RUNNER_TEMP/guest/bin/activate"
+          pip install --quiet playwright
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright, expect
+
+          site = "https://apexjee-maths.vercel.app"
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch(channel="chrome")
+              page = browser.new_page(base_url=site, reduced_motion="reduce")
+              page.goto("/live")
+              expect(page).to_have_url(site + "/login")
+              expect(page.locator("input[name=email]")).to_be_editable()
+              expect(page.locator('input[name=password][type=password]')).to_be_editable()
+              print("Guest classroom redirect and login form passed")
+              page.goto("/classroom")
+              topics = page.get_by_label("Topic", exact=True)
+              expect(topics).to_be_visible()
+              for name in ["Differentiation", "Integration"]:
+                  topics.select_option(label=name)
+                  expect(page.get_by_role("img", name=name + " diagram", exact=True)).to_be_visible()
+              print("Topic switching and both interactive diagrams passed")
+              browser.close()
+          PY
+
   isolated-livekit:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
