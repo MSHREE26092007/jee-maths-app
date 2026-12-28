@@ -89,7 +89,7 @@ export async function POST(req: NextRequest) {
       if (lesson && valid(lesson)) return Response.json(lesson);
       return error(
         422,
-        "I couldn’t match that to a supported problem. Try “Solve x² − 5x + 6 = 0” or “Explain conditional probability”.",
+        "I couldn’t verify this exact problem. Check the notation or try the on-device AI below.",
       );
     } catch {
       return error(

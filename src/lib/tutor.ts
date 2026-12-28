@@ -9,6 +9,7 @@ export const topics = [
   "Probability",
 ];
 export type Lesson = {
+  source?: "device" | "example";
   concept: string;
   formula: string;
   steps: string[];

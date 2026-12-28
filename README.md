@@ -63,11 +63,16 @@ Visit /classroom for the public interactive board or /classroom?mode=doubt for t
 
 ### Student tutor
 
-The signed-in student tutor needs no provider key. It uses a bounded symbolic solver and an [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) neural retrieval model (Apache 2.0) in the server function. The build downloads pinned, checksum-verified weights, indexes the worked lessons and copies local Tesseract OCR assets. Use `bun run prepare:tutor` after changing the lessons. The build and development commands do this automatically. Production inference uses local files.
+The student tutor has two ways to work through a question. Neither needs a paid model provider.
 
-Try “Solve x² − 5x + 6 = 0”, “Differentiate 2x² + 3x”, then “What about x=4?”, or “Explain Bayes’ theorem”. Supported problems include linear and quadratic equations, derivatives, polynomial integrals, and selected point, vector and matrix calculations. Concept questions retrieve worked lessons. For unsupported problems check whether the tutor has labelled the response as a related example. It cannot solve every JEE problem. Verify results with a teacher.
+- **Ask** sends the typed problem to ApexJEE. The server checks the session and rate limit and tries the maths solver. It uses MathJS and a private SymPy function for equations, limits, integration, determinants, systems, selected counting and probability problems and more. It retrieves concept lessons with [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) (Apache 2.0). A related example is labelled as an example.
+- **Download & solve on device** runs [Qwen3.5-2B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) (Apache 2.0) via wllama in the browser for open-ended problems, proofs and follow-ups. This optional first download is about 1.28 GB. Hugging Face serves the model files. The student's prompt stays on the device for this mode. Use a regular browser window with sufficient memory and storage. Generation can take several minutes. Device answers are suggestions and may contain mistakes.
 
-Photos of printed questions are scanned on the device. Check the extracted text, especially exponents and signs, before submitting. The server processes the text and up to six earlier questions without sending them to an external model. The app records timestamps for rate limiting, not the questions or answers. Speech input depends on the browser and may use its own remote service. The study coach uses the practice bank and the lesson index.
+Try “Solve x³ − 6x² + 11x − 6 = 0”, “Integrate x sin(x) dx”, “Find the limit of sin(x)/x as x tends to 0” or “Explain Bayes’ theorem”. Check assumptions, signs, domains and final answers. Neither method can guarantee a correct solution for every JEE problem.
+
+The build downloads pinned, integrity-checked MiniLM weights, indexes the worked lessons and copies the Tesseract and wllama assets. Run `bun run prepare:tutor` when changing the lesson index. Python dependencies for the symbolic worker are in requirements.txt. Run `python -m unittest discover -s tests -p test_compute.py` to check the worker. Vercel serves it at /api/compute. Set a unique high-entropy TUTOR_COMPUTE_KEY in Production for both functions, leave the Vercel system environment variables enabled and redeploy. Keep this key server-only. For local integration use the same key with a Python HTTPServer bound to 127.0.0.1 port 3291 using api.compute.handler.
+
+Photos of printed questions are scanned on the device. Check the extracted text before submitting. Ask uses up to six earlier server-side questions for follow-ups. Device-only questions are excluded. The app records quota timestamps on the account. Speech input depends on the browser and may use its own remote service. The study coach uses the practice bank and the lesson index.
 
 ### Gemini setup for private adult testing
 

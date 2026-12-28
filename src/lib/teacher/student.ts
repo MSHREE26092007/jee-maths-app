@@ -2,6 +2,7 @@ import { chapters, question as practice } from "@/data/jeeData";
 import { type Lesson } from "../tutor";
 import { algebra, normalize, worked } from "./algebra";
 import lessons from "./lessons.json";
+import { compute } from "./compute";
 import { asset, embed } from "./embeddings.mjs";
 
 let index: number[][][];
@@ -162,7 +163,8 @@ export async function teach(
         (q.includes("integrate") ? "integrate " : "differentiate ") + src,
       );
     }
-    const problem = algebra(prior) ?? coordinates(prior);
+    const problem =
+      algebra(prior) ?? coordinates(prior) ?? (await compute(prior));
     if (problem) {
       const step = Number(q.match(/step (\d+)/)?.[1]) || 1;
       if (step > problem.steps.length) return null;
@@ -181,20 +183,34 @@ export async function teach(
     }
   }
   const direct = coordinates(q) ?? algebra(q);
-  if (direct) return direct;
-  const found = await match(prior || q);
+  if (direct) {
+    if (direct.steps.length === 1)
+      direct.steps.push(
+        "Use the stated formula with the given values and simplify to " +
+          direct.answer +
+          ".",
+      );
+    return direct;
+  }
+  // Examples are for explanations. Never use a neighbouring lesson's answer
+  // for a calculation, proof or word problem.
+  const prompt = prior || q;
+  const problem =
+    /[0-9=+^*/<>!∫π]|\b(?:solve|prove|evaluate|simplify|integrate|differentiate|calculate|compute|dice|coins?|determinant of|sum of|how many|show that|tossed|drawn|given that|a bag|if)\b/i.test(
+      prompt,
+    );
+  if (problem) return await compute(prompt);
+  const found = await match(prompt);
   if (!found) return null;
-  const specific = /\d|[=+^*/]/.test(prior || q);
+
   const { prompts, ...lesson } = found;
   return {
     ...lesson,
     a: 1,
     b: 0,
     c: 0,
-    concept:
-      (specific
-        ? "Related example only. I couldn’t verify this exact problem. "
-        : "") + lesson.concept,
+    source: "example",
+    concept: lesson.concept,
   };
 }
 

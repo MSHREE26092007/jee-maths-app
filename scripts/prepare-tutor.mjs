@@ -4,6 +4,8 @@ import { embed } from "../src/lib/teacher/embeddings.mjs";
 
 await mkdir("public/ocr", { recursive: true });
 for (const [from, to] of [
+  ["@wllama/wllama/esm/wasm/wllama.wasm", "wllama.wasm"],
+  ["@wllama/wllama/LICENCE", "LICENSE-wllama.txt"],
   ["tesseract.js/dist/worker.min.js", "worker.min.js"],
   [
     "tesseract.js-core/tesseract-core-lstm.wasm.js",
