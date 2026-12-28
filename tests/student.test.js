@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { valid } from "../src/lib/tutor";
 import { algebra } from "../src/lib/teacher/algebra";
 import { teach, coach } from "../src/lib/teacher/student";
@@ -90,6 +92,14 @@ test("student follow-ups recompute the original problem and ignore fabricated an
   expect(await coach("practice", "unknown")).toBeNull();
 });
 test("the local neural model maps paraphrases and rejects unrelated questions", async () => {
+  // Fresh CI checkouts run tests before the production build.
+  if (!existsSync(".tutor/index.json")) {
+    execFileSync("node", ["scripts/prepare-tutor.mjs"], {
+      env: { ...process.env, NODE_USE_ENV_PROXY: "1" },
+      stdio: "inherit",
+      timeout: 110000,
+    });
+  }
   const result = await teach(
     "How does knowing one event has happened change the probability of another?",
     [],
@@ -103,4 +113,4 @@ test("the local neural model maps paraphrases and rejects unrelated questions", 
       .formula,
   ).toContain("lim");
   expect(await teach("What is photosynthesis?", [])).toBeNull();
-}, 30000);
+}, 120000);
