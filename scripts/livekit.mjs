@@ -36,10 +36,8 @@ async function deploy() {
     stop("The ApexJEE production staging directory was not found.");
   const vercel = existsSync(vcPath) ? owned(vcPath) : "vercel";
   const vc = (args, label, input) => run(vercel, [...args, "--scope", team], label, {cwd: stage, input});
-  const api = (path, data) => JSON.parse(vc(["api", path, ...(data ?
-    ["--method", "POST", "--input", "-", "--header", "Content-Type: application/json"] : [])],
-    "Vercel API request failed. Check the project permissions and production settings.",
-    data ? JSON.stringify(data) : undefined));
+  const api = (path) => JSON.parse(vc(["api", path],
+    "Vercel API request failed. Check the project permissions and production settings."));
   const meta = api("/v9/projects/" + project);
   if (meta.name !== project || meta.id !== JSON.parse(read(stage + "/.vercel/project.json")).projectId)
     stop("Unexpected Vercel project.");
@@ -72,7 +70,11 @@ async function deploy() {
   run(lk, ["room", "list", "--legacy-auth", "--project", account.name],
     "LiveKit did not confirm access. Vercel is unchanged.", options);
   console.log("LiveKit verified. Saving three production-only settings.");
-  api(endpoint, names.map((key,i) => ({key, value:values[i], target:["production"], type:"sensitive"})));
+  // Pass each secret through stdin so it never appears in process arguments or logs.
+  for (const [i, key] of names.entries()) {
+    vc(["env", "add", key, "--environment", "production", "--sensitive", "--yes", "--non-interactive"],
+      "Could not save " + key + ". Review production settings before retrying.", values[i]);
+  }
   const saved = configured();
   if (!names.every(n => saved.has(n))) stop("Verify the three production settings in Vercel before deploying.");
   console.log("Settings saved. Rebuilding the staged production site.");
