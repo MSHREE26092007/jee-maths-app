@@ -66,3 +66,17 @@ class TutorMath(TestCase):
             with self.subTest(problem=problem[:50]):
                 with self.assertRaises((ValueError, TypeError)):
                     solve(problem)
+
+class ReviewMath(TestCase):
+    def test_substitution_and_incorrect_step(self):
+        from api.compute import check_algebra
+        feedback = check_algebra("Solve 2x+3=11","2x=8\nx=5","$x=4$")["review"]
+        self.assertIn("substitution",feedback[0])
+        self.assertIn("Equivalent",feedback[1])
+        self.assertIn("changed",feedback[2])
+        self.assertIn("fails",check_algebra("2x+3=11","","$x=5$")["review"][0])
+
+    def test_arithmetic_and_unsupported(self):
+        from api.compute import check_algebra
+        self.assertIn("not balance",check_algebra("2+3","2+3=4","5")["review"][0])
+        self.assertEqual(check_algebra("a triangle","","17 cm")["review"],[])

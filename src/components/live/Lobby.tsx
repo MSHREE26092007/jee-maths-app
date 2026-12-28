@@ -446,6 +446,11 @@ export default function Lobby({
   };
   return (
     <div className="class-studio">
+      {state?.parent && !state.joined && (
+        <a className="btn" href={"/live/" + state.parent}>
+          Return to main class
+        </a>
+      )}
       {error && (
         <div role="alert" className="between">
           {error}

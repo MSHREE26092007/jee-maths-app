@@ -24,6 +24,7 @@ export function Nav({ page, role }: { page: string; role?: string }) {
     "Home",
     "Live classes",
     "Maths lab",
+    ...(role ? ["Learn"] : []),
     "Courses",
     "Library",
     "Subscription",

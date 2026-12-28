@@ -16,7 +16,7 @@ export function Progress({
 }) {
   if (!id) return null;
   const { weak, report } = analysis(db, id);
-  const lessons = db.rooms.filter((x) => x.roster?.includes(id));
+  const lessons = db.rooms.filter((x) => !x.parent && x.roster?.includes(id));
   const finished = lessons.filter((x) => x.ended);
   const next = lessons
     .filter((x) => !x.ended)

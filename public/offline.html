@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>ApexJEE · Study offline</title>
+<style>body{font:17px/1.6 system-ui;background:#f8f8fc;color:#191933;max-width:750px;margin:auto;padding:24px}article,details{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border:1px solid #dedaf1;border-radius:14px;padding:18px;margin:12px 0}summary{cursor:pointer;font-weight:600}a,b{color:#5a38d1}button{background:#5334cf;color:white;border:0;padding:14px;border-radius:9px}textarea{width:100%;box-sizing:border-box;padding:12px}</style></head>
+<body><a href="/learn">← Return to ApexJEE</a><h1>Study offline</h1>
+<p>Formula cards and personal notes saved on this device. Reconnect for tests, classes and the AI tutor.</p>
+<h2>My notes</h2><div id="list"></div><form hidden><textarea required maxlength="2400" rows="4" aria-label="New note"></textarea><button>Save on this device</button></form>
+<p role="status"></p><button id="clear">Clear offline notes</button>
+<h2>Formula sheet</h2><main></main>
+<script src="/notes.js"></script><script>
+const form=document.querySelector("form"),owner=localStorage.getItem("apex-owner"),msg=document.querySelector('[role="status"]')
+async function refresh(){
+ const rows=await notes("list")
+ document.getElementById("list").replaceChildren(...rows.filter(n=>n.owner===owner).map(n=>{
+ const item=document.createElement("article");item.textContent=n.text+(n.pending?"\n· Waiting for sync":"");return item
+ }))
+ form.hidden=!owner
+}
+form.onsubmit=async e=>{e.preventDefault();try{await queueNote(form.elements[0].value,owner);msg.textContent="Saved."}catch(e){msg.textContent=e.message}form.reset();refresh()}
+document.getElementById("clear").onclick=async()=>{if(confirm("Remove offline notes, including any waiting to sync?")){await notes("clear");localStorage.removeItem("apex-owner");location.reload()}}
+refresh()
+fetch("/formula-sheet").then(r=>r.json()).then(rows=>rows.forEach(x=>{
+ const card=document.createElement("details"),title=document.createElement("summary")
+ title.textContent=x.year+" · "+x.title;card.append(title,document.createTextNode(x.question+"\n"+x.formula));document.querySelector("main").append(card)
+})).catch(()=>msg.textContent="Reconnect once to download the formulas.")
+</script></body></html>

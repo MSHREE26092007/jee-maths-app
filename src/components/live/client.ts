@@ -12,6 +12,7 @@ export type Member = {
   speak: boolean;
 };
 export type Recording = {
+  chapters?: { seconds: number; title: string }[];
   id: string;
   started: number;
   done?: number;
@@ -36,6 +37,10 @@ export type Message = {
   teacher?: boolean;
 };
 export type State = {
+  groups?: { id: string; title: string }[];
+  parent?: string;
+  pulse?: string;
+  counts?: number[];
   joined: boolean;
   ended?: number;
   started?: number;
@@ -64,6 +69,9 @@ export type State = {
     image?: string;
     private: boolean;
     reply?: string;
+    seconds?: number;
+    record?: string;
+    anonymous?: boolean;
   }[];
   polls: Poll[];
   leaders: { name: string; score: number }[];

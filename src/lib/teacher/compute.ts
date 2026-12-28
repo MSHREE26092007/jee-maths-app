@@ -4,7 +4,11 @@ type Worker = "compute" | "explain";
 
 // The server owns the worker URLs. Never forward credentials to the request
 // Host, a redirect or a model provider.
-async function run(worker: Worker, question: string): Promise<Lesson | null> {
+async function request(
+  worker: Worker,
+  question: string,
+  extra: Record<string, unknown> = {},
+) {
   const secret = process.env.TUTOR_COMPUTE_KEY?.trim();
   const domain = process.env.VERCEL_PROJECT_PRODUCTION_URL;
   if (
@@ -26,11 +30,32 @@ async function run(worker: Worker, question: string): Promise<Lesson | null> {
       "content-type": "application/json",
       authorization: "Bearer " + secret,
     },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, ...extra }),
   });
   if (response.status === 422) return null;
   if (!response.ok) throw Error("Tutor worker unavailable");
-  const result = await response.json();
+  return response.json();
+}
+export async function audit(
+  question: string,
+  work: string,
+  answer: string,
+): Promise<string[]> {
+  if (question.length > 420) return [];
+  const data = await request("compute", question, {
+    audit: true,
+    work,
+    answer,
+  }).catch(() => null);
+  return Array.isArray(data?.review) ? data.review : [];
+}
+async function run(
+  worker: Worker,
+  question: string,
+  language?: string,
+): Promise<Lesson | null> {
+  const result = await request(worker, question, language ? { language } : {});
+  if (!result) return null;
   if (
     valid(result) &&
     (worker === "compute" ||
@@ -46,6 +71,6 @@ export async function compute(question: string) {
   return run("compute", question).catch(() => null);
 }
 
-export function explain(question: string) {
-  return run("explain", question);
+export function explain(question: string, language?: string) {
+  return run("explain", question, language);
 }

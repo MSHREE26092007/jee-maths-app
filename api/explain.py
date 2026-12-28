@@ -58,7 +58,7 @@ def parse_solution(text):
     )
 
 
-def explain(question):
+def explain(question, language="English"):
     global _model
     os.environ["OPENBLAS_NUM_THREADS"] = "1"
     from llama_cpp import Llama, LlamaGrammar
@@ -76,9 +76,15 @@ def explain(question):
             verbose=False,
         )
     safe = re.sub(r"<\||\|>|</?think>", "", question, flags=re.I)
+    language_rule = {
+        "English": "",
+        "Hindi": "\nWrite the explanation in simple Hindi (Devanagari). Keep only the line prefixes and mathematical symbols unchanged. चरणों को सरल हिन्दी में समझाओ।",
+        "Hinglish": "\nUse conversational Hinglish, Hindi in Roman script mixed with English maths terms. Har step ko aasaan shabdon mein samjhao. Keep line prefixes unchanged.",
+    }[language]
     prompt = (
         "<|im_start|>system\n"
         + SYSTEM
+        + language_rule
         + "<|im_end|>\n<|im_start|>user\n"
         + safe
         + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
@@ -110,7 +116,11 @@ class handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size <= 20000:
                 raise ValueError()
-            question = json.loads(self.rfile.read(size))["question"]
+            data = json.loads(self.rfile.read(size))
+            question = data["question"]
+            language = data.get("language", "English")
+            if language not in ("English", "Hindi", "Hinglish"):
+                raise ValueError()
             if (
                 not isinstance(question, str)
                 or not question.strip()
@@ -125,7 +135,11 @@ class handler(BaseHTTPRequestHandler):
             self.reply(429)
             return
         try:
-            result = explain(question)
+            result = (
+                explain(question)
+                if language == "English"
+                else explain(question, language)
+            )
         except Exception as error:
             print("Tutor inference failed", type(error).__name__)
             self.reply(503)

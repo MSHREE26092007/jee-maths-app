@@ -9,6 +9,9 @@ export const topics = [
   "Probability",
 ];
 export type Lesson = {
+  review?: string[];
+  translated?: boolean;
+  language?: string;
   source?: "generated" | "example";
   concept: string;
   formula: string;

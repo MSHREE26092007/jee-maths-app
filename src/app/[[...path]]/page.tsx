@@ -1,3 +1,4 @@
+import Hub,{Invite} from "@/components/learn/Hub";
 import { Exam } from "@/components/Exam";
 import { Progress, Formulas } from "@/components/Progress";
 import { archive, archiveURL } from "@/lib/exams";
@@ -21,6 +22,7 @@ import {
 import { pageSession, staff, computeStreak, userXp, Row } from "@/lib/db";
 export const dynamic = "force-dynamic";
 const titles = {
+  learn: "Learning centre", invitation: "Join your batch",
   "": "Home",
   classroom: "AI classroom",
   courses: "Courses",
@@ -90,6 +92,7 @@ export default async function Page({
       "subscription",
       "login",
       "enroll",
+      "invitation",
       "resources",
       "portal",
     ].includes(p)
@@ -186,6 +189,8 @@ export default async function Page({
   };
   function content() {
     switch (p) {
+      case "invitation": return <Invite/>;
+      case "learn": return <Hub tab={s.tab||""} archive={archive.map(({id,number,year,chapter})=>({id,number,year,chapter}))}/>;
       case "courses": {
         if (!slug) return <Courses />;
         const i = courses.findIndex((c) => c[0] === slug);
@@ -423,6 +428,7 @@ export default async function Page({
                 : "Hello, " + u.name}
             </h2>
             {stats}
+            <div className="study-link"><div><b>{role==="parent"?"Weekly learning reports":"Learning centre"}</b><p>{role==="parent"?"Review attendance, accuracy and topics to revisit.":"Explore 31 chapters, practise with a friend and check homework."}</p></div>{link("learn",role==="parent"?"View reports":"Open learning centre")}</div>
             <div className="grid3">
               {[
                 ["practice", "Daily practice", count + " / 15"],
@@ -518,7 +524,7 @@ export default async function Page({
           <>
             <Refresh />
             <div className="row">
-              {link("teacher/toolkit", "Faculty toolkit")}
+              {link("learn", "Batches & grading")} {link("teacher/toolkit", "Faculty toolkit")}
               {link("live", "Live classes")}
               {link("whiteboard", "Whiteboard")}
             </div>
@@ -567,7 +573,7 @@ export default async function Page({
       case "practice":
         return (
           <>
-            <Practice start={count} chapter={s.chapter || ""} />
+            {link("learn?tab=syllabus", "All chapters & daily sets")}<Practice start={count} chapter={s.chapter || ""} />
             <Formulas />
             {link("tests/archive", "Previous-year questions")}
           </>
@@ -1027,6 +1033,7 @@ export default async function Page({
             <div className="eyebrow">ApexJEE Maths</div>
             <h1>{slug === "toolkit" ? "Faculty toolkit" : titles[p]}</h1>
             {s.error && <p role="alert">{s.error}</p>}
+            {p==="tests"&&!slug&&link("learn?tab=exams","Exam simulator & timings")}
             {unconfigured && ["login", "enroll"].includes(p) ? (
               <p>
                 Account access is waiting for database setup. Courses and the
@@ -1037,6 +1044,7 @@ export default async function Page({
             )}
           </main>
         )}
+        {role&&!["classroom","live","whiteboard","tests"].includes(p)&&<div className="study-dock"><a href={"/"+role}>Dashboard</a><a href="/learn">Learn</a>{role==="student"&&<a href="/classroom?mode=doubt">Tutor</a>}<a href={role==="parent"?"/notifications":"/live"}>{role==="parent"?"Updates":"Classes"}</a></div>}
         <footer>
           <div className="container-x between">
             <b>ApexJEE Maths</b>

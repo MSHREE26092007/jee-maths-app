@@ -1,3 +1,4 @@
+import { Replay, LessonNotes } from "./Extras";
 import Coach from "../Coach";
 import { useState, useEffect } from "react";
 import { Download, Camera } from "lucide-react";
@@ -159,6 +160,7 @@ export function Doubts({ s }: { s: Session }) {
                   text: data.get("question"),
                   image,
                   private: data.has("private"),
+                  anonymous: data.has("anonymous"),
                 })
               )
                 form.reset();
@@ -188,6 +190,10 @@ export function Doubts({ s }: { s: Session }) {
             <input type="checkbox" defaultChecked name="private" /> Private to
             teacher
           </label>
+          <label>
+            <input type="checkbox" name="anonymous" /> Hide my name from other
+            students
+          </label>
           <button disabled={busy}>{busy ? "Sending…" : "Ask question"}</button>
         </form>
       )}
@@ -196,7 +202,9 @@ export function Doubts({ s }: { s: Session }) {
         .map((d) => (
           <article className="person stack" key={d.id}>
             <b>
-              {d.name} · {d.private ? "Private" : "Class"}
+              {d.name} {d.anonymous && s.teacher ? "(anonymous to peers)" : ""}{" "}
+              {d.record ? clock(d.seconds) : ""} ·{" "}
+              {d.private ? "Private" : "Class"}
             </b>
             <MathRenderer content={d.text} />
             {d.image && (
@@ -206,7 +214,7 @@ export function Doubts({ s }: { s: Session }) {
             )}
             {d.reply ? (
               <p>{d.reply}</p>
-            ) : s.teacher && !s.state.ended ? (
+            ) : s.teacher ? (
               <form
                 className="stack"
                 onSubmit={(e) => {
@@ -362,6 +370,7 @@ export function Replays({ s }: { s: Session }) {
   return (
     <section className="stack">
       <b>Class recap</b>
+      <LessonNotes s={s} />
       {state.ended && (
         <Notes room={s.room} pages={state.pages} lines={state.lines} />
       )}
@@ -406,13 +415,7 @@ export function Replays({ s }: { s: Session }) {
           </small>
           {r.done ? (
             <>
-              <video
-                aria-label="Lesson replay"
-                controls
-                playsInline
-                preload="metadata"
-                src={file(s.room, r.id)}
-              />
+              <Replay s={s} r={r} />
               <a className="accent" href={file(s.room, r.id) + "&download=1"}>
                 Download recording
               </a>

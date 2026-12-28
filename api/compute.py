@@ -951,6 +951,100 @@ def solve(question):
     raise ValueError()
 
 
+def check_algebra(question, work, answer):
+    """Compare bounded polynomial equations, independently of the tutor's explanation."""
+
+    def polynomial(line):
+        line = clean(line).replace(r"\quad", " ").strip()
+        require(0 < len(line) < 110 and re.fullmatch(r"[-+ 0-9x^().=*]+", line))
+        a, b = line.split("=")
+        value = parse(a) - parse(b)
+        require(value.is_polynomial(x) and s.degree(value, x) in [1, 2, 3, 4])
+        return s.Poly(value, x).monic()
+
+    report = []
+    try:
+        base = polynomial(question)
+    except (ValueError, TypeError, IndexError):
+        base = None
+    if base:
+        try:
+            roots = []
+            for field in answer.replace(r"\quad", "").split(","):
+                match = re.fullmatch(
+                    r"x\s*=\s*(-?\d+(?:\.\d+)?(?:/\d+)?)", clean(field)
+                )
+                require(match)
+                roots.append(s.Rational(match[1]))
+            if roots and all(base.eval(r) == 0 for r in roots):
+                report.append(
+                    "Checked each listed root by substitution in the original equation."
+                )
+            elif roots:
+                report.append(
+                    "Warning · A listed value fails substitution. Ask your teacher to review the answer."
+                )
+        except (ValueError, TypeError, ZeroDivisionError):
+            pass
+
+    def truth(line):
+        line = clean(line).replace(r"\times", "*")
+        require(len(line) < 110 and re.fullmatch(r"[-+ 0-9^().=*/]+", line))
+        sides = line.split("=")
+        require(2 <= len(sides) <= 4)
+        return len(set(scalar(v) for v in sides)) == 1
+
+    if work:
+        for i, line in enumerate(work.splitlines()[:10], 1):
+            if not line.strip():
+                continue
+            try:
+                if base and "x" in clean(line):
+                    same = base == polynomial(line)
+                    if not same:
+                        report.append(
+                            f"Line {i} · The equation changed. Check signs, factors and operations on both sides before continuing."
+                        )
+                        break
+                    report.append(
+                        f"Line {i} · Equivalent after moving terms to one side and removing a constant factor."
+                    )
+                elif "=" in line:
+                    report.append(
+                        f"Line {i} · Arithmetic "
+                        + (
+                            "checks out."
+                            if truth(line)
+                            else "does not balance. Recalculate both sides."
+                        )
+                    )
+                else:
+                    a = clean(answer)
+                    v = clean(line)
+                    require(re.fullmatch(r"[-+ 0-9^().*/]+", a + v) and len(a + v) < 90)
+                    report.append(
+                        f"Line {i} · "
+                        + (
+                            "Matches the final value."
+                            if scalar(a) == scalar(v)
+                            else "Differs from the final value. Check your working below."
+                        )
+                    )
+            except Exception:
+                report.append(
+                    f"Line {i} · Could not check this notation. Compare with the worked solution."
+                )
+    if not report and not work:
+        try:
+            if truth(clean(question) + "=" + clean(answer)):
+                report.append(
+                    "The arithmetic result matches an independent calculation."
+                )
+        except Exception:
+            pass
+    return {"review": report}
+
+
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
         key = os.getenv("TUTOR_COMPUTE_KEY")
@@ -961,9 +1055,17 @@ class handler(BaseHTTPRequestHandler):
             return
         try:
             size = int(self.headers.get("Content-Length", 0))
-            require(0 < size <= 3200)
+            require(0 < size <= 12000)
             data = json.loads(self.rfile.read(size))
-            result = solve(data["question"])
+            if data.get("audit"):
+                require(
+                    len(data["question"]) <= 420
+                    and len(data["work"]) <= 1600
+                    and len(data["answer"]) <= 1600
+                )
+                result = check_algebra(data["question"], data["work"], data["answer"])
+            else:
+                result = solve(data["question"])
         except Exception:
             # Unsupported notation or an undecidable result must never become an answer.
             result = None

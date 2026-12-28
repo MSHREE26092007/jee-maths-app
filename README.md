@@ -4,6 +4,21 @@ Run `bun install --frozen-lockfile`, then `bun run dev` on port 3000. Use Node 2
 
 After building, run `python tests/live.py` with Python Playwright and Chromium installed to exercise the classroom. It uses an isolated database, separate browser sessions and an automatically selected test tab for screen capture.
 
+## Learning centre
+
+Sign in at /learn. Dashboards link to the same role-specific workspace.
+
+- Students can select Class 11 or Class 12 under Syllabus. The 31 topic groups have recall cards, worked applications and two parameterised exercise families per group. Regenerating practice varies the questions and numbers, and variants can repeat. The original practice bank remains available. Exams links to the eight adapted past questions with chapter filters. Main and Advanced are 60-minute maths practice formats using simplified +4/−1/0 scoring. Saving, changing questions or confirming submission records the current answer. The server measures elapsed time between navigations, including idle time. Exam time continues while the page is closed.
+- Weekly challenges reset on Monday in India. Rankings show aliases for opted-in entries only. The estimate uses the percentage of opted-in scores at or below the learner’s score after five entries. It cannot estimate official all-India rank. Duel codes are single-use, expire after ten minutes and start a common five-minute paper after a five-second countdown.
+- Faculty create batches and publish homework or schedule classes. Import the first worksheet of an Excel .xlsx file with columns Name and Email. Preview up to 100 student rows. Existing students join directly. New learners need their private, single-use invitation link and matching email to create their own password within seven days. Share the link only with its intended recipient. Removing a learner affects future work. For existing classes use the class roster. Paper maker opens the browser print dialog for PDF export with an optional key. Insights estimates stored account data and class media and counts recent tutor requests. Refer to the provider dashboards for actual resource usage.
+- Linked parents have eight calendar weeks of printable reports. Attendance rolls breakout time into its main session. Study time is distinct from connected time.
+- The tutor supports progressive reveals, similar chapter practice, optional saved history (20 most recent saved questions and solutions per student), and English, Hindi and Hinglish explanations. Translations can contain mistakes. Students should correct OCR text before submitting working, particularly handwriting and powers. Checking is limited to supported arithmetic, polynomial equation transformations and substitution of explicit numerical roots. A matching line does not certify an entire proof.
+- In a live lesson the teacher can divide admitted learners into private breakout classrooms, visit groups and bring the class back. Recording and breakouts are separate. Anonymous doubts hide the author from peers, while teachers see the name. Automatic notes use the published summary, relevant formulas, recording chapters, closed quizzes and answered shared questions. They do not transcribe audio. In Recap, seek before saving a chapter or asking a timestamped question. Low data reduces outgoing resolution and disables remote camera subscriptions in LiveKit while keeping screen sharing.
+- Installation, push and offline sync need HTTPS or localhost. The service worker caches public study material. Students can opt into a separate device-local notebook. Anyone with the device can read these notes offline. Clear offline copies before sharing the device. Background Sync is browser-dependent. Reconnect and use Sync now if needed. Optional push alerts use browser subscriptions and a server-generated VAPID key pair persisted in the app database. No push provider account is required. Back up the database securely.
+
+Run bun test and python -m unittest discover -s tests, then bun run build. With Python Playwright, Firefox and SymPy installed, python tests/learn.py runs the portal and offline-browser checks with temporary local accounts. It uses loopback port 3291 for the maths worker. python tests/studio.py exercises classroom media separately.
+
+
 ## Teaching a live class
 
 Open **Live classes → Schedule a class** with a teacher or administrator account. Choose an IST start, duration and specific student accounts. A class with an empty roster stays private to the creator. A one-to-one class accepts one learner. Previously created rooms without an owner are managed by an administrator and start with no roster. The shared standalone whiteboard at `/whiteboard` is separate from these rooms.
@@ -19,7 +34,7 @@ Open **Live classes → Schedule a class** with a teacher or administrator accou
 
 ## Study and reporting
 
-The existing numerical mock is joined by timed Main and Advanced maths practice sets and a curated subset of JEE Advanced Paper 1 questions from 2022–25. The archive links to the original papers. Generated practice sets use simplified marking and are not official exam replicas. The server grades only saved answers once a timer expires. Reopening an overdue paper finishes grading. Accuracy calculations use practice, timed and mixed mocks and completed live quizzes recorded since this feature was added. A suggested daily plan uses chapter accuracy and revision due dates. The AI coach uses the same private adult-only Gemini setup as the self-study tutor. Only a chosen topic or published summary is submitted after explicit opt-in.
+The existing numerical mock is joined by timed Main and Advanced maths practice sets and a curated subset of JEE Advanced Paper 1 questions from 2022–25. The archive links to the original papers. Generated practice sets use simplified marking and are not official exam replicas. The server grades only saved answers once a timer expires. Reopening an overdue paper finishes grading. Accuracy calculations use practice, timed and mixed mocks and completed live quizzes recorded since this feature was added. A suggested daily plan uses chapter accuracy and revision due dates. Student coaching uses the local practice bank and indexed lessons. Gemini is limited to configured private adult testing.
 
 ## Vercel deployment
 
@@ -75,7 +90,7 @@ Try “Solve x³ − 6x² + 11x − 6 = 0”, “Integrate x sin(x) dx”, “Tw
 
 **Local development.** Run bun run prepare:tutor to build the MiniLM index and copy the photo scanner files. To enable generation locally on Linux set PREPARE_REASONER=1 during that step. Install requirements.txt, then start HTTPServer on 127.0.0.1 using api.compute.handler on port 3291 and api.explain.handler on port 3292. Give the workers and Next.js the same TUTOR_COMPUTE_KEY. Run python -m unittest discover -s tests and bun test to check the tutor without downloading the generation model.
 
-Photos are scanned on the student's device. Check the extracted text before submitting. Ask sends the question and up to six previous questions to ApexJEE for follow-ups. The app records quota timestamps. Speech input depends on the browser and may use its own remote service. The study coach uses the practice bank and the lesson index.
+Photos are scanned on the student's device. Check the extracted text before submitting. Ask sends the question and up to six previous questions to ApexJEE for follow-ups. The app records quota timestamps. Students can separately opt in to save their most recent 20 questions and solutions. Speech input depends on the browser and may use its own remote service. The study coach uses the practice bank and the lesson index.
 
 ### Gemini setup for private adult testing
 

@@ -140,9 +140,72 @@ function followUp(q: string) {
     )
   );
 }
-export async function solveQuestion(question: string, history: string[]) {
+export async function solveQuestion(
+  question: string,
+  history: string[],
+  language?: string,
+): Promise<Lesson | null> {
   const lesson = await teach(question, history);
-  if (lesson) return lesson;
+  if (lesson) {
+    if (!language || language === "English") return lesson;
+    // Keep the exact solver's result, even when requesting a second language.
+    const hindi = language === "Hindi";
+    const linear = normalize(question)
+      .replace(/^solve\s+/, "")
+      .replace(/\s+/g, "")
+      .match(/^([+-]?\d+)x([+-]\d+)=(-?\d+)$/);
+    if (linear && Number(linear[1]) !== 0) {
+      const [, a, b, c] = linear.map(Number);
+      return {
+        ...lesson,
+        concept: hindi
+          ? "एक चर वाला रैखिक समीकरण"
+          : "Ek variable ki linear equation",
+        steps: [
+          (hindi
+            ? "दोनों ओर से स्थिर पद हटाएँ। "
+            : "Dono taraf se constant hatao. ") +
+            "$" +
+            a +
+            "x=" +
+            c +
+            "-(" +
+            b +
+            ")=" +
+            (c - b) +
+            "$",
+          (hindi
+            ? "अब दोनों पक्षों को गुणांक से भाग दें। "
+            : "Ab dono taraf coefficient se divide karo. ") +
+            "$x=(" +
+            (c - b) +
+            ")/(" +
+            a +
+            ")$",
+          hindi
+            ? "मान को मूल समीकरण में रखकर जाँचें।"
+            : "Value ko original equation mein rakh kar check karo.",
+        ],
+      };
+    }
+    const translated = await explain(
+      "Explain this maths solution. Keep the same maths and numerical values. Problem: " +
+        question +
+        "\nSolution: " +
+        [lesson.formula, ...lesson.steps, lesson.answer]
+          .join(" ")
+          .slice(0, 1950),
+      language,
+    ).catch(() => null);
+    if (translated)
+      return {
+        ...lesson,
+        concept: translated.concept,
+        steps: translated.steps,
+        translated: true,
+      };
+    return { ...lesson, translated: false };
+  }
   const q = normalize(question);
   const prior =
     (followUp(q) ||
@@ -154,6 +217,7 @@ export async function solveQuestion(question: string, history: string[]) {
     prior
       ? "Previous problem: " + prior + "\nFollow-up: " + question
       : question,
+    language === "English" ? undefined : language,
   );
 }
 

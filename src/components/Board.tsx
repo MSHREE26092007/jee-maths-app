@@ -11,6 +11,7 @@ import {
   FileText,
 } from "lucide-react";
 import { type Session, type Message, type State, clock } from "./live/client";
+import { Participation } from "./live/Extras";
 import { Paper } from "./live/Paper";
 import { People, Quiz, Doubts, Replays } from "./live/Panels";
 import { Recorder } from "./live/Recorder";
@@ -262,7 +263,9 @@ export function Board({
           </button>
           {teacher && session && (
             <>
-              <Recorder s={s} local={local} clean={clean} />
+              {!state.parent && !state.groups?.length && (
+                <Recorder s={s} local={local} clean={clean} />
+              )}
               <button
                 className="danger"
                 disabled={state.recording}
@@ -292,6 +295,7 @@ export function Board({
       )}
       <div className="lesson-grid">
         <div className="stack class-stage">
+          {session && <Participation s={s} />}
           {panel}
           <div className="between">
             <div className="row">

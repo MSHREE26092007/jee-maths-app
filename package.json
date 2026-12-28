@@ -32,8 +32,10 @@
     "postgres": "3",
     "react": "19",
     "react-dom": "19",
+    "read-excel-file": "^9.3.32",
     "tesseract.js": "^7.0.0",
-    "three": "^0.188.0"
+    "three": "^0.188.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/katex": "^0.16.7",

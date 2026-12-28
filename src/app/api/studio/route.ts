@@ -157,7 +157,9 @@ export async function POST(req: NextRequest) {
           requireRoom(
             access(db, r.id, u) &&
               r.members[u.id].tab === b.tab &&
-              b.consent === true,
+              b.consent === true &&
+              !r.parent &&
+              !db.rooms.some((x) => x.parent === r.id && !x.ended),
           );
           id = begin(r, b.mime, b.tab);
         } else {
@@ -177,10 +179,22 @@ export async function POST(req: NextRequest) {
           }
         }
       } else operate(db, r, u, b);
-      return { r, teacher, id, data: view(db, r, u, b.tab) };
+      const groups = teacher
+        ? db.rooms.filter((x) => x.parent === r.id).map((x) => x.id)
+        : [];
+      return { r, teacher, id, groups, data: view(db, r, u, b.tab) };
     });
     if (b.act === "delete") await erase(result.id);
     const warning = result.teacher ? await moderate(result.r, b) : undefined;
+    if (
+      result.teacher &&
+      ["end", "closeGroups", "remove", "unenroll"].includes(b.act)
+    )
+      await Promise.all(
+        result.groups.map((id) =>
+          moderate({ id }, b.act === "closeGroups" ? { act: "end" } : b),
+        ),
+      );
     return Response.json({
       ...result.data,
       conference,

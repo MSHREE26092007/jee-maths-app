@@ -112,6 +112,7 @@ export function view(db: DB, r: Row, u: Row, tab: string) {
     now = Date.now();
   const joined = !!(access(db, r.id, u) && m.tab === tab);
   const common = {
+    parent: r.parent,
     ended: r.ended,
     started: r.started,
     locked: r.locked,
@@ -134,6 +135,19 @@ export function view(db: DB, r: Row, u: Row, tab: string) {
   const names = new Map(db.users.map((x) => [x.id, x.name]));
   return {
     ...common,
+    groups: db.rooms
+      .filter((x) => x.parent === r.id && !x.ended && invited(x, u))
+      .map(({ id, title }) => ({ id, title })),
+    pulse: m.pulse,
+    counts: teacher
+      ? ["Understood", "Confused", "Explain again"].map(
+          (option) =>
+            r.roster.filter(
+              (id: string) =>
+                r.members[id]?.pulse === option && active(r.members[id]),
+            ).length,
+        )
+      : undefined,
     canSpeak: teacher || !!m.speak,
     canDraw: teacher || !!m.draw,
     drawing: Object.keys(r.members || {}).filter((id) => r.members[id].draw),
@@ -144,7 +158,8 @@ export function view(db: DB, r: Row, u: Row, tab: string) {
     pages: r.pages || 1,
     records: (r.records || [])
       .filter((a: Row) => a.done || teacher)
-      .map(({ id, started, done, size, updated }: Row) => ({
+      .map(({ id, started, done, size, updated, chapters = [] }: Row) => ({
+        chapters,
         id,
         started,
         done,
@@ -152,9 +167,13 @@ export function view(db: DB, r: Row, u: Row, tab: string) {
         updated,
       })),
     reactions: (r.reactions || []).filter((x: Row) => x.at > now - 12000),
-    doubts: (r.doubts || []).filter(
-      (x: Row) => teacher || !x.private || x.by === u.id,
-    ),
+    doubts: (r.doubts || [])
+      .filter((x: Row) => teacher || !x.private || x.by === u.id)
+      .map((x: Row) =>
+        x.anonymous && !teacher
+          ? { ...x, name: "Anonymous", by: undefined }
+          : x,
+      ),
     polls: polls.map((p) => ({
       id: p.id,
       title: p.title,
@@ -183,7 +202,32 @@ export function view(db: DB, r: Row, u: Row, tab: string) {
       : undefined,
   };
 }
+// Each breakout has its own signalling channel, board, media grant and roster.
+function credit(db: DB, r: Row, id: string) {
+  if (!r.parent) return;
+  const sub = r.members?.[id],
+    main = db.rooms.find((x) => x.id === r.parent)?.members?.[id];
+  if (sub && main && sub.ms > 0) {
+    main.ms = (main.ms || 0) + Math.max(0, sub.ms - (sub.transferred || 0));
+    sub.transferred = sub.ms;
+    main.seen = Math.max(main.seen || 0, sub.seen || 0);
+  }
+}
+function closeGroups(db: DB, r: Row, now: number) {
+  for (const g of db.rooms.filter((x) => !x.ended && x.parent === r.id)) {
+    g.ended = now;
+    for (const [id, m] of Object.entries<Row>(g.members)) {
+      if (m.here) mark(m, now, false);
+      credit(db, g, id);
+    }
+    for (const p of g.polls || []) p.until = Math.min(now, p.until);
+  }
+}
 export function operate(db: DB, r: Row, u: Row, b: Row, now = Date.now()) {
+  operateRoom(db, r, u, b, now);
+  if (r.parent) for (const id of r.roster) credit(db, r, id);
+}
+function operateRoom(db: DB, r: Row, u: Row, b: Row, now: number) {
   const teacher = host(r, u),
     id = u.id,
     act = b.act;
@@ -200,8 +244,20 @@ export function operate(db: DB, r: Row, u: Row, b: Row, now = Date.now()) {
     (x) => x.id === b.target && x.role === "student",
   );
   const member = target && (r.members[target.id] ??= {});
+  if (teacher && target && ["remove", "unenroll"].includes(act)) {
+    for (const g of db.rooms.filter((x) => x.parent === r.id)) {
+      const sub = g.members[target.id];
+      if (sub) {
+        mark(sub, now, false);
+        credit(db, g, target.id);
+        sub.removed = true;
+        sub.admitted = false;
+      }
+      g.roster = g.roster.filter((id: string) => id !== target.id);
+    }
+  }
   if (act === "enroll" || act === "unenroll") {
-    requireRoom(teacher && target);
+    requireRoom(teacher && target && !r.parent);
     if (act === "unenroll") {
       mark(member, now, false);
       delete r.members[target.id];
@@ -225,6 +281,49 @@ export function operate(db: DB, r: Row, u: Row, b: Row, now = Date.now()) {
     if (b.tab === m.tab && m.here) mark(m, now, false);
     return;
   }
+  if (act === "chapter" || act === "timeDoubt") {
+    const rec = r.records?.find((x: Row) => x.id === b.record && x.done);
+    requireRoom(
+      rec &&
+        (r.ended ||
+          teacher ||
+          (m.admitted && active(m, now) && m.tab === b.tab)),
+    );
+    requireRoom(
+      text(b.text) &&
+        Number.isInteger(b.seconds) &&
+        b.seconds >= 0 &&
+        b.seconds <= (rec.done - rec.started) / 1000 + 2,
+      "Choose a valid replay time and add text.",
+    );
+    if (act === "chapter") {
+      requireRoom(teacher && (rec.chapters?.length || 0) < 150);
+      rec.chapters = [
+        ...(rec.chapters || []).filter((x: Row) => x.seconds !== b.seconds),
+        { seconds: b.seconds, title: text(b.text, 120) },
+      ].sort((x, y) => x.seconds - y.seconds);
+    } else {
+      requireRoom(!teacher && m.seen && !m.removed);
+      (r.doubts ??= []).push({
+        id: uid(),
+        record: rec.id,
+        seconds: b.seconds,
+        private: true,
+        name: u.name,
+        by: id,
+        text: text(b.text, 1000),
+      });
+      if (r.owner) notify(db, r.owner, "Replay question · " + r.title);
+    }
+    return;
+  }
+  if (act === "reply" && r.ended) {
+    const doubt = r.doubts?.find((x: Row) => x.id === b.target);
+    requireRoom(teacher && doubt && text(b.text));
+    doubt.reply = text(b.text, 1200);
+    notify(db, doubt.by, "Your question has a reply · " + r.title);
+    return;
+  }
   requireRoom(!r.ended, "Class has ended");
   if (act === "join") {
     requireRoom(
@@ -236,6 +335,21 @@ export function operate(db: DB, r: Row, u: Row, b: Row, now = Date.now()) {
       "Your teacher has not started this class yet",
     );
     requireRoom(teacher || !r.locked || active(m, now), "The room is locked");
+    if (r.parent) {
+      const main = db.rooms.find((x) => x.id === r.parent);
+      requireRoom(
+        main && !main.ended && invited(main, u) && !main.members[id]?.removed,
+      );
+      if (main.members[id]?.here) mark(main.members[id], now, false);
+      if (!m.first) m.speak = m.draw = true;
+    } else {
+      for (const g of db.rooms.filter(
+        (x) => x.parent === r.id && x.members?.[id]?.here,
+      )) {
+        mark(g.members[id], now, false);
+        credit(db, g, id);
+      }
+    }
     if (teacher) r.started ??= now;
     m.tab = text(b.tab, 100);
     if (!active(m, now)) m.admitted = teacher || !r.waiting;
@@ -252,6 +366,60 @@ export function operate(db: DB, r: Row, u: Row, b: Row, now = Date.now()) {
     return;
   }
   requireRoom(m.admitted);
+  if (act === "pulse") {
+    requireRoom(
+      !teacher && ["Understood", "Confused", "Explain again"].includes(b.value),
+    );
+    m.pulse = b.value;
+    return;
+  }
+  if (act === "resetPulse") {
+    requireRoom(teacher);
+    for (const member of Object.values<Row>(r.members)) delete member.pulse;
+    return;
+  }
+  if (act === "groups" || act === "closeGroups") {
+    requireRoom(teacher && !r.parent);
+    if (act === "closeGroups") {
+      closeGroups(db, r, now);
+      return;
+    }
+    const ids = r.roster.filter(
+      (key: string) => r.members[key]?.admitted && active(r.members[key], now),
+    );
+    requireRoom(
+      Number.isInteger(b.count) &&
+        b.count >= 2 &&
+        b.count <= 8 &&
+        b.count <= ids.length,
+      "Admit at least one student per group first.",
+    );
+    requireRoom(
+      !db.rooms.some((x) => x.parent === r.id && !x.ended),
+      "Close the current groups first.",
+    );
+    requireRoom(
+      !r.records?.some((x: Row) => !x.done && x.updated > now - 60000),
+      "Stop recording before splitting the class.",
+    );
+    for (let i = 0; i < b.count; i++) {
+      db.rooms.unshift({
+        id: uid(),
+        parent: r.id,
+        owner: id,
+        started: now,
+        starts: now,
+        minutes: r.minutes,
+        kind: "Class",
+        date: day(),
+        title: r.title + " · Group " + (i + 1),
+        members: {},
+        waiting: false,
+        roster: ids.filter((_: string, j: number) => j % b.count === i),
+      });
+    }
+    return;
+  }
   if (act === "react") {
     requireRoom(["👏", "👍", "💡", "Slower", "Repeat"].includes(b.text));
     r.reactions = [
@@ -275,6 +443,7 @@ export function operate(db: DB, r: Row, u: Row, b: Row, now = Date.now()) {
       by: id,
       name: u.name,
       private: !!b.private,
+      anonymous: !!b.anonymous,
     });
     return;
   }
@@ -376,6 +545,7 @@ export function operate(db: DB, r: Row, u: Row, b: Row, now = Date.now()) {
         !r.records?.some((x: Row) => !x.done && now - x.updated < 60000),
         "Stop and save the recording first",
       );
+      closeGroups(db, r, now);
       r.ended = now;
       for (const v of Object.values<Row>(r.members))
         if (v.here) mark(v, now, false);

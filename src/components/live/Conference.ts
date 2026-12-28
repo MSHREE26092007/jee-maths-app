@@ -30,7 +30,16 @@ export async function connectConference(
     connection.on(event, refresh);
   await connection.connect(ticket.url, ticket.token);
   connection.on(RoomEvent.Disconnected, failed);
+  let compact = false;
+  function bandwidth(low: boolean) {
+    compact = low;
+    for (const p of connection.remoteParticipants.values())
+      for (const pub of p.videoTrackPublications.values())
+        pub.setSubscribed(!low || pub.source === Track.Source.ScreenShare);
+  }
+  connection.on(RoomEvent.TrackPublished, () => bandwidth(compact));
   return {
+    bandwidth,
     close() {
       connection.off(RoomEvent.Disconnected, failed);
       void connection.disconnect();

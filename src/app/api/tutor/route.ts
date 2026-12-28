@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { mutateDb, pageSession, user, staff } from "@/lib/db";
 import { topics, valid } from "@/lib/tutor";
-export const maxDuration = 240;
+export const maxDuration = 275;
 const error = (status: number, message: string) =>
   Response.json({ error: message }, { status });
 const properties = {
@@ -63,6 +63,14 @@ export async function POST(req: NextRequest) {
     !["plan", "practice", "notes"].includes(body.coach)
   )
     return error(400, "Unknown study option.");
+  const { language = "English", work = "" } = body;
+  if (
+    !["English", "Hindi", "Hinglish"].includes(language) ||
+    typeof work !== "string" ||
+    work.length > 1600 ||
+    work.split("\n").length > 10
+  )
+    return error(400, "Use up to ten lines of working.");
   const allowed = await mutateDb((db) => {
     const account = user(db, req.cookies.get("session")?.value);
     if (!account || account.id !== me.id || (!local && !staff(account)))
@@ -85,8 +93,31 @@ export async function POST(req: NextRequest) {
       const { solveQuestion, coach } = await import("@/lib/teacher/student");
       const lesson = body.coach
         ? await coach(body.coach, question)
-        : await solveQuestion(question.trim(), history);
-      if (lesson && valid(lesson)) return Response.json(lesson);
+        : await solveQuestion(question.trim(), history, language);
+      if (lesson && valid(lesson)) {
+        if (!body.coach) {
+          if (language !== "English") lesson.language = language;
+          if (work || body.verify === true) {
+            const { audit } = await import("@/lib/teacher/compute");
+            const lines = await audit(question.trim(), work, lesson.answer);
+            lesson.review = lines.length
+              ? lines
+              : [
+                  "I couldn't independently check this problem. Compare the steps or ask your teacher.",
+                ];
+          }
+          if (me.role === "student" && body.remember === true)
+            await mutateDb((db) => {
+              const account = user(db, req.cookies.get("session")?.value);
+              if (account?.id === me.id && account.role === "student")
+                account.tutorHistory = [
+                  { question: question.trim(), lesson, when: Date.now() },
+                  ...(account.tutorHistory || []),
+                ].slice(0, 20);
+            });
+        }
+        return Response.json(lesson);
+      }
       return error(
         422,
         "I couldn’t complete this solution. Include all the given values, conditions and what you need to find.",

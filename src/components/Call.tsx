@@ -91,6 +91,11 @@ export function useCall(
   const [offline, setOffline] = useState(false),
     [spotlight, focus] = useState(true);
   const canSpeak = !session || session.state.canSpeak;
+  const lowRef = useRef(low);
+  lowRef.current = low;
+  useEffect(() => {
+    bridge.current?.bandwidth(low);
+  }, [low]);
   const allowed = useRef(canSpeak);
   allowed.current = canSpeak;
   const self = useRef(""),
@@ -115,6 +120,7 @@ export function useCall(
           return;
         }
         bridge.current = c;
+        c.bandwidth(lowRef.current);
         refresh();
       })
       .catch(() => {
