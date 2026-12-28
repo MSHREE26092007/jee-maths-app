@@ -456,6 +456,9 @@
   gap: 8px;
 }
 .tutor .tutor-examples button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   border-radius: 12px;
   font-size: 13px;
   padding: 8px 12px;
