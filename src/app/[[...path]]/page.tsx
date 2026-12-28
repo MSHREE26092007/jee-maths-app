@@ -365,8 +365,8 @@ export default async function Page({
                 />
                 <button>{join ? "Create student account" : "Log in"}</button>
                 {join
-                  ? link("login", "Already enrolled? Log in")
-                  : link("enroll", "Create a student account")}
+                  ? link(s.tutor === "1" ? "login?tutor=1" : "login", "Already enrolled? Log in")
+                  : link(s.tutor === "1" ? "enroll?tutor=1" : "enroll", "Create a student account")}
               </>,
             )}
           </div>
@@ -448,6 +448,7 @@ export default async function Page({
               ))}
             </div>
             <div className="row">
+              {role === "student" && link("classroom?mode=doubt", "Ask the AI tutor")}
               {role === "student" && link("tests", "Mock tests")}
               {link("live", "Live classes")}
               {link("resources", "Materials")}
@@ -1013,7 +1014,7 @@ export default async function Page({
         ) : p === "classroom" ? (
           <Classroom
             signed={!!me}
-            configured={!!process.env.GEMINI_API_KEY?.trim()}
+            facultyAI={staff(u) && !!process.env.GEMINI_API_KEY?.trim()}
             doubt={s.mode === "doubt"}
             initial={/^[0-7]$/.test(s.topic) ? Number(s.topic) : 0}
           />

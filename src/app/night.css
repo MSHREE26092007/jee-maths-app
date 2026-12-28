@@ -449,3 +449,18 @@
   height: 16px;
   accent-color: #8370ff;
 }
+
+.tutor-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tutor .tutor-examples button {
+  border-radius: 12px;
+  font-size: 13px;
+  padding: 8px 12px;
+  text-align: left;
+}
+.tutor [role="alert"] {
+  color: #ffd3a1;
+}

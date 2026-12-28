@@ -27,3 +27,7 @@ next-env.d.ts
 !.env.example
 
 .vercel/
+
+# Reproducible tutor model and OCR assets
+.tutor/
+public/ocr/

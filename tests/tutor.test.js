@@ -5,7 +5,7 @@ import { POST } from "../src/app/api/tutor/route";
 
 test("tutor enforces access, rejects invalid media, and validates provider output", async () => {
   const session = spyOn(db, "pageSession").mockResolvedValue({ me: null });
-  const account = { id: "student" };
+  const account = { id: "student", role: "student" };
   const write = spyOn(db, "mutateDb").mockImplementation((fn) =>
     fn({
       users: [account],
@@ -34,8 +34,28 @@ test("tutor enforces access, rejects invalid media, and validates provider outpu
     expect((await send()).status).toBe(401);
     session.mockResolvedValue({ me: account });
     delete process.env.GEMINI_API_KEY;
-    expect((await send()).status).toBe(503);
+    const first = await send({
+      question: "Differentiate x² + 3x + 4 at x=5",
+      adultConfirmed: false,
+    });
+    expect(first.status).toBe(200);
+    expect((await first.json()).answer).toContain("13");
+    account.tutorTimes = [Date.now()];
+    expect((await send()).status).toBe(429);
+    account.tutorTimes = [];
     process.env.GEMINI_API_KEY = "unit-test";
+    const student = await send({
+      question: "Solve x²-5x+6=0",
+      adultConfirmed: true,
+    });
+    expect(student.status).toBe(200);
+    expect((await student.json()).answer).toContain("x=3");
+    expect(
+      (await send({ image: "data:image/jpeg;base64,/9j/AAAA" })).status,
+    ).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+    account.tutorTimes = [];
+    account.role = "teacher";
     expect(
       (await send({ adultConfirmed: false, question: "test" })).status,
     ).toBe(403);
@@ -117,4 +137,4 @@ test("tutor enforces access, rejects invalid media, and validates provider outpu
     write.mockRestore();
     fetcher.mockRestore();
   }
-});
+}, 30000);

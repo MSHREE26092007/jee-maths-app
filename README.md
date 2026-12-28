@@ -1,6 +1,6 @@
 # ApexJEE Maths
 
-Run `bun install --frozen-lockfile`, then `bun run dev` on port 3000. Use Node 22 or newer with Bun. Run `bun test`, `bun run typecheck` and `bun run build` before deployment. Start a production build with `bun run start`.
+Run `bun install --frozen-lockfile`, then `bun run dev` on port 3000. Use Node 22 or newer with Bun. Run `bun run prepare:tutor` before the first test run. Run `bun test`, `bun run typecheck` and `bun run build` before deployment. Start a production build with `bun run start`.
 
 After building, run `python tests/live.py` with Python Playwright and Chromium installed to exercise the classroom. It uses an isolated database, separate browser sessions and an automatically selected test tab for screen capture.
 
@@ -61,17 +61,25 @@ Students enrol at /enroll. To provision staff or parents, have them create accou
 
 Visit /classroom for the public interactive board or /classroom?mode=doubt for the question composer. Use the topic menu to switch lessons. In 2D, drag horizontally or use the range input and zoom controls. In 3D, drag to orbit and pinch or scroll to zoom. The 2D integral uses sampled shading with an analytic readout. Its 3D columns illustrate a midpoint approximation. The graph alongside an AI answer uses the model's supplied quadratic, linear or constant coefficients for supported differentiation and integration questions. All other topic diagrams are labelled as related examples. Without WebGL 2 the board keeps the SVG view. The torus has a projected illustration.
 
+### Student tutor
+
+The signed-in student tutor needs no provider key. It uses a bounded symbolic solver and an [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) neural retrieval model (Apache 2.0) in the server function. The build downloads pinned, checksum-verified weights, indexes the worked lessons and copies local Tesseract OCR assets. Use `bun run prepare:tutor` after changing the lessons. The build and development commands do this automatically. Production inference uses local files.
+
+Try “Solve x² − 5x + 6 = 0”, “Differentiate 2x² + 3x”, then “What about x=4?”, or “Explain Bayes’ theorem”. Supported problems include linear and quadratic equations, derivatives, polynomial integrals, and selected point, vector and matrix calculations. Concept questions retrieve worked lessons. For unsupported problems check whether the tutor has labelled the response as a related example. It cannot solve every JEE problem. Verify results with a teacher.
+
+Photos of printed questions are scanned on the device. Check the extracted text, especially exponents and signs, before submitting. The server processes the text and up to six earlier questions without sending them to an external model. The app records timestamps for rate limiting, not the questions or answers. Speech input depends on the browser and may use its own remote service. The study coach uses the practice bank and the lesson index.
+
 ### Gemini setup for private adult testing
 
-The board works without a key. [Google’s Gemini API terms](https://ai.google.dev/gemini-api/terms) prohibit use in apps directed at or likely to be accessed by anyone under 18. **Leave GEMINI_API_KEY unset on the Class 11 and 12 student site.** Test the tutor only in an isolated development environment restricted to adults in an eligible region. A confirmation checkbox alone does not make a public student app eligible. The free tier is unavailable for serving users in the EEA, Switzerland and the UK under these terms.
+The board works without a key. [Google’s Gemini API terms](https://ai.google.dev/gemini-api/terms) prohibit use in apps directed at or likely to be accessed by anyone under 18. **Leave GEMINI_API_KEY unset on the Class 11 and 12 student site.** Test Gemini only in an isolated development environment restricted to adults in an eligible region. A confirmation checkbox alone does not make a public student app eligible. The free tier is unavailable for serving users in the EEA, Switzerland and the UK under these terms.
 
 1. In [Google AI Studio](https://aistudio.google.com/api-keys), select or create a project marked **Free tier** without billing. Create a Gemini API key. Rotate any key exposed in chat, Git or logs.
 2. From a private terminal in this repository, run `npm run setup:gemini`. Paste the new key at the hidden prompt and press Enter. This writes only the server setting `GEMINI_API_KEY` in the ignored .env.local file. Restart Next.js if it has not reloaded automatically. Never put the key in client code, NEXT_PUBLIC_ variables, .env.example or chat.
 3. For a **separate access-controlled adult-only deployment** on Vercel, set GEMINI_API_KEY in Project Settings → Environment Variables for the protected environment only, then redeploy. The Cloud preview and Vercel have independent settings.
-4. Sign in, visit /classroom, confirm adult access and try a quadratic derivative. Check the tangent, attach a non-sensitive handwritten question and ask a follow-up. The setup prompt saves the key without validating it remotely. Automated tests use provider fixtures.
+4. Sign in as a teacher or administrator, visit /classroom, confirm adult access and try a quadratic derivative. Check the tangent, attach a non-sensitive handwritten question and ask a follow-up. The setup prompt saves the key without validating it remotely. Automated tests use provider fixtures.
 
 The server uses Gemini 3.1 Flash-Lite with structured JSON responses. Google determines [free-tier eligibility and pricing](https://ai.google.dev/gemini-api/docs/pricing) by project. There is no paid fallback. A billing-enabled project can incur charges. Check [project limits](https://aistudio.google.com/rate-limit) if Gemini returns 429.
 
 The browser compresses a selected image to JPEG, at most 1600 pixels on the longest edge. Files must be under 16 MB and the encoded image below 3 million characters. Camera capture uses the mobile file picker. Dictation and read-aloud depend on browser support, device permissions and HTTPS or localhost. Browser speech services may process audio remotely. Read-aloud is plain speech and may mispronounce mathematical notation.
 
-The server sends the current question, optional photo and up to six recent textual turns to Google Gemini. On the free tier Google may use submitted content and answers to improve its products, and human reviewers may read them. Do not submit personal, confidential or sensitive material. Earlier images are not resent. Reloading clears the conversation. The app stores quota timestamps on the existing user record, with 30 requests per rolling hour and a two-second cooldown per account. AI output can contain errors.
+In the private adult Gemini flow only, the server sends the current question, optional photo and up to six recent textual turns to Google Gemini. On the free tier Google may use submitted content and answers to improve its products, and human reviewers may read them. Do not submit personal, confidential or sensitive material. Earlier images are not resent. Reloading clears the conversation. The app stores quota timestamps on the existing user record, with 30 requests per rolling hour and a two-second cooldown per account. AI output can contain errors.

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { mutateDb, pageSession, user } from "@/lib/db";
+import { mutateDb, pageSession, user, staff } from "@/lib/db";
 import { topics, valid } from "@/lib/tutor";
 export const maxDuration = 60;
 const error = (status: number, message: string) =>
@@ -27,16 +27,15 @@ export async function POST(req: NextRequest) {
     return error(403, "Invalid request.");
   const { me } = await pageSession();
   if (!me) return error(401, "Log in to ask a question.");
-  const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key)
-    return error(
-      503,
-      "Gemini is not configured. All eight demonstrations are available.",
-    );
+  // A client flag must never opt a student into an external service.
+  const key = staff(me) ? process.env.GEMINI_API_KEY?.trim() : undefined;
   const length = Number(req.headers.get("content-length"));
   if (!length || length > 3500000) return error(413, "Use a smaller image.");
   const body = await req.json().catch(() => null);
-  if (body?.adultConfirmed !== true)
+  if (!body || typeof body !== "object")
+    return error(400, "Check your question.");
+  const local = !key || body.coach !== undefined;
+  if (!local && body.adultConfirmed !== true)
     return error(403, "Gemini is available only for adult testing.");
   const { question = "", image = "", history = [] } = body;
   if (
@@ -51,13 +50,23 @@ export async function POST(req: NextRequest) {
     return error(400, "Check your question and try again.");
   if (
     image &&
+    !local &&
     (!/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+=*$/.test(image) ||
       image.length > 3000000)
   )
     return error(400, "Use a smaller JPEG photo.");
+  if (local && image)
+    return error(400, "Scan the photo in the tutor and check the text first.");
+  if (
+    local &&
+    body.coach !== undefined &&
+    !["plan", "practice", "notes"].includes(body.coach)
+  )
+    return error(400, "Unknown study option.");
   const allowed = await mutateDb((db) => {
     const account = user(db, req.cookies.get("session")?.value);
-    if (!account) return false;
+    if (!account || account.id !== me.id || (!local && !staff(account)))
+      return false;
     const now = Date.now();
     const times = (account.tutorTimes ?? []).filter(
       (t: number) => now - t < 3600000,
@@ -71,6 +80,24 @@ export async function POST(req: NextRequest) {
       429,
       "Please wait between requests. Limit of 30 questions per hour.",
     );
+  if (local) {
+    try {
+      const { teach, coach } = await import("@/lib/teacher/student");
+      const lesson = body.coach
+        ? await coach(body.coach, question)
+        : await teach(question.trim(), history);
+      if (lesson && valid(lesson)) return Response.json(lesson);
+      return error(
+        422,
+        "I couldn’t match that to a supported problem. Try “Solve x² − 5x + 6 = 0” or “Explain conditional probability”.",
+      );
+    } catch {
+      return error(
+        503,
+        "The maths tutor is temporarily unavailable. Please try again.",
+      );
+    }
+  }
   try {
     const response = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",

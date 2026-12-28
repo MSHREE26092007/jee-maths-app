@@ -82,7 +82,7 @@ export function Progress({
               </button>
             </form>
           </div>
-          {process.env.GEMINI_API_KEY && <Coach weak={weak} />}
+          <Coach weak={weak} />
         </>
       )}
       <b>Chapter accuracy</b>

@@ -29,15 +29,34 @@ async function compress(file: File) {
   if (data.length > 3000000) throw Error();
   return data;
 }
+async function scan(data: string) {
+  const { createWorker, OEM } = await import("tesseract.js");
+  const base = location.origin + "/ocr/";
+  const worker = await createWorker("eng", OEM.LSTM_ONLY, {
+    workerPath: base + "worker.min.js",
+    corePath: base + "tesseract-core-lstm.wasm.js",
+    langPath: base,
+    workerBlobURL: false,
+  });
+  try {
+    const {
+      data: { text },
+    } = await worker.recognize(data);
+    return text.trim();
+  } finally {
+    await worker.terminate();
+  }
+}
+
 type Turn = { question: string; lesson: Lesson };
 export default function Tutor({
   signed,
-  configured,
+  facultyAI,
   onLesson,
   doubt,
 }: {
   signed: boolean;
-  configured: boolean;
+  facultyAI: boolean;
   onLesson: (l: Lesson | null) => void;
   doubt: boolean;
 }) {
@@ -108,9 +127,8 @@ export default function Tutor({
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (
-      !configured ||
       !signed ||
-      !adultConfirmed ||
+      (facultyAI && !adultConfirmed) ||
       busy ||
       loading ||
       (!image && !question.trim())
@@ -122,11 +140,20 @@ export default function Tutor({
     try {
       const history = turns
         .slice(-6)
-        .map((t) => JSON.stringify(t).slice(0, 6000));
+        .map((t) =>
+          JSON.stringify(facultyAI ? t : { question: t.question }).slice(
+            0,
+            6000,
+          ),
+        );
       const response = await fetch("/api/tutor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, image, history, adultConfirmed }),
+        body: JSON.stringify(
+          facultyAI
+            ? { question, image, history, adultConfirmed }
+            : { question, history },
+        ),
       });
       const lesson = await response.json();
       if (!response.ok) {
@@ -244,14 +271,39 @@ export default function Tutor({
           </div>
         </div>
       ) : (
-        <p>
-          What are you working on? Type a problem or add a photo of your
-          working.
-        </p>
+        <>
+          <p>
+            {facultyAI
+              ? "Type a problem or add a photo of your working."
+              : "Ask a maths question, scan a printed problem or try an example."}
+          </p>
+          {!facultyAI && signed && (
+            <div className="tutor-examples">
+              {[
+                "Solve x² − 5x + 6 = 0",
+                "Differentiate x³ + 2x at x = 3",
+                "Explain Bayes’ theorem",
+              ].map((text) => (
+                <button
+                  className="glass"
+                  key={text}
+                  type="button"
+                  disabled={busy || loading}
+                  onClick={() => {
+                    ask(text);
+                    warn("");
+                  }}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       )}
       <form onSubmit={send}>
         <fieldset disabled={busy || loading}>
-          {configured && signed && (
+          {facultyAI && signed && (
             <label className="tutor-consent">
               <input
                 type="checkbox"
@@ -261,19 +313,19 @@ export default function Tutor({
               I’m 18 or older and using this private test environment.
             </label>
           )}
-          <textarea
-            aria-label="Maths question"
-            autoFocus={doubt}
-            maxLength={2400}
-            rows={3}
-            placeholder={
-              last
-                ? "Ask a follow-up…"
-                : "Try “Why is the slope of y = x² equal to 2x?”"
-            }
-            value={question}
-            onChange={(e) => ask(e.target.value)}
-          />
+          {signed && (
+            <textarea
+              aria-label="Maths question"
+              autoFocus={doubt}
+              maxLength={2400}
+              rows={3}
+              placeholder={
+                last ? "Ask a follow-up…" : "Try “Integrate x² from 0 to 3”"
+              }
+              value={question}
+              onChange={(e) => ask(e.target.value)}
+            />
+          )}
           {image && (
             <div className="row">
               <img width="92" alt="Attached question" src={image} />
@@ -287,51 +339,68 @@ export default function Tutor({
             </div>
           )}
           <div className="row">
-            {[false, true].map((camera) => (
-              <label
-                key={String(camera)}
+            {signed &&
+              [false, true].map((camera) => (
+                <label
+                  key={String(camera)}
+                  className="glass"
+                  title={camera ? "Take photo" : "Upload image"}
+                >
+                  {camera ? <Camera size={18} /> : <ImagePlus size={18} />}
+                  <input
+                    className="sr-only"
+                    type="file"
+                    aria-label={camera ? "Take photo" : "Upload image"}
+                    accept="image/*"
+                    capture={camera ? "environment" : undefined}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      load(true);
+                      warn("");
+                      attach("");
+                      try {
+                        const data = await compress(file);
+                        if (facultyAI) {
+                          attach(data);
+                        } else {
+                          const text = await scan(data);
+                          if (!text)
+                            warn(
+                              "I couldn’t read this photo. Try a clearer crop or type the problem.",
+                            );
+                          else {
+                            ask((q) => (q + " " + text).trim().slice(0, 2400));
+                            warn(
+                              "Check the scanned text, especially powers and signs, before asking.",
+                            );
+                          }
+                        }
+                      } catch {
+                        warn("Choose a readable photo under 16 MB.");
+                      } finally {
+                        load(false);
+                      }
+                    }}
+                  />
+                </label>
+              ))}
+            {signed && (
+              <button
+                type="button"
+                aria-label="Dictate question"
+                aria-pressed={listening}
                 className="glass"
-                title={camera ? "Take photo" : "Upload image"}
+                onClick={dictate}
               >
-                {camera ? <Camera size={18} /> : <ImagePlus size={18} />}
-                <input
-                  className="sr-only"
-                  type="file"
-                  aria-label={camera ? "Take photo" : "Upload image"}
-                  accept="image/*"
-                  capture={camera ? "environment" : undefined}
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (!file) return;
-                    load(true);
-                    warn("");
-                    attach("");
-                    try {
-                      attach(await compress(file));
-                    } catch {
-                      warn("Choose a readable photo under 16 MB.");
-                    } finally {
-                      load(false);
-                    }
-                  }}
-                />
-              </label>
-            ))}
-            <button
-              type="button"
-              aria-label="Dictate question"
-              aria-pressed={listening}
-              className="glass"
-              onClick={dictate}
-            >
-              <Mic size={18} />
-            </button>
+                <Mic size={18} />
+              </button>
+            )}
             {signed ? (
               <button
                 disabled={
-                  !configured ||
-                  !adultConfirmed ||
+                  (facultyAI && !adultConfirmed) ||
                   listening ||
                   (!question.trim() && !image)
                 }
@@ -339,17 +408,29 @@ export default function Tutor({
                 Ask <Send size={16} />
               </button>
             ) : (
-              <a className="btn" href="/login?tutor=1">
-                Log in
-              </a>
+              <>
+                <a className="glass btn" href="/enroll?tutor=1">
+                  Create account
+                </a>
+                <a className="btn" href="/login?tutor=1">
+                  Log in to ask
+                </a>
+              </>
             )}
           </div>
         </fieldset>
       </form>
+      {loading && (
+        <p role="status">
+          {facultyAI
+            ? "Preparing photo…"
+            : "Reading printed text on this device…"}
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       <small>
-        {!configured
-          ? "Gemini is offline. You can still explore all eight interactive lessons."
+        {!facultyAI
+          ? "ApexJEE solves supported equations and calculus problems and finds related worked examples. Photos stay on your device. Check answers and omit personal details."
           : "Google Gemini receives your question, photo and recent turns. On the free tier, Google may review them and use them to improve its products. Omit personal or confidential details. Check the solution."}
       </small>
     </div>

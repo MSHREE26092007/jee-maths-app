@@ -1,0 +1,411 @@
+[
+  {
+    "topic": "Calculus",
+    "prompts": [
+      "What is a derivative and how does it measure instantaneous rate of change?",
+      "Explain differentiation from first principles using limits."
+    ],
+    "concept": "A derivative measures the slope of the tangent. Start with an average over a small interval.",
+    "formula": "$f'(x)=\\lim_{h\\to0}\\frac{f(x+h)-f(x)}{h}$",
+    "steps": [
+      "For $f(x)=x^2$, expand $(x+h)^2-x^2=2xh+h^2$.",
+      "Divide by $h$ while $h\\ne0$. This gives the secant slope $2x+h$.",
+      "Let $h$ approach zero. The secant approaches the tangent."
+    ],
+    "answer": "$f'(x)=2x$. At $x=3$ the slope is $6$."
+  },
+  {
+    "topic": "Calculus",
+    "prompts": [
+      "Explain the power rule for differentiation.",
+      "Why bring the exponent down and subtract one?"
+    ],
+    "concept": "Differentiating a power picks out the first-order change.",
+    "formula": "$\\frac{d}{dx}x^n=nx^{n-1}$",
+    "steps": [
+      "For $x^3$, expand $(x+h)^3-x^3=3x^2h+3xh^2+h^3$.",
+      "Divide by $h$ and take the limit as $h$ tends to zero. Only $3x^2$ survives.",
+      "For a positive integer $n$, there are $n$ ways to pick one $h$ from the factors."
+    ],
+    "answer": "For example, $\\frac{d}{dx}(4x^3-7)=12x^2$. Constants have zero slope."
+  },
+  {
+    "topic": "Calculus",
+    "prompts": [
+      "Explain the chain rule for composite functions.",
+      "How do I differentiate a function inside another function?"
+    ],
+    "concept": "Track the rate of the outside function and the rate of its input.",
+    "formula": "$\\frac{dy}{dx}=\\frac{dy}{du}\\frac{du}{dx}$",
+    "steps": [
+      "For $y=\\sin(x^2)$ choose $u=x^2$.",
+      "The outside rate is $\\cos u$ and the inside rate is $2x$. Multiply both rates."
+    ],
+    "answer": "$y'=2x\\cos(x^2)$"
+  },
+  {
+    "topic": "Calculus",
+    "prompts": [
+      "What is the product rule?",
+      "How does differentiation work when two functions are multiplied?"
+    ],
+    "concept": "A product changes when either factor changes. Count both contributions.",
+    "formula": "$(uv)'=u'v+uv'$",
+    "steps": [
+      "For $x^2\\sin x$, set $u=x^2$ and $v=\\sin x$.",
+      "Differentiate each separately to get $u'=2x$ and $v'=\\cos x$."
+    ],
+    "answer": "$(x^2\\sin x)'=2x\\sin x+x^2\\cos x$"
+  },
+  {
+    "topic": "Calculus",
+    "prompts": [
+      "Explain limits and indeterminate forms like zero over zero.",
+      "How do I find a limit by factorising before substitution?"
+    ],
+    "concept": "A limit asks what the values approach near a point, even if the function is undefined there.",
+    "formula": "$\\lim_{x\\to a}\\frac{x^2-a^2}{x-a}$",
+    "steps": [
+      "Direct substitution gives $0/0$, which is inconclusive.",
+      "Factor the numerator as $(x-a)(x+a)$. For $x\\ne a$ the quotient equals $x+a$."
+    ],
+    "answer": "The limit is $2a$. The original quotient still has a hole at $x=a$."
+  },
+  {
+    "topic": "Calculus",
+    "prompts": [
+      "Why is the limit of sin x over x as x approaches zero equal to one?",
+      "Explain the squeeze theorem."
+    ],
+    "concept": "Use radians and compare areas in the unit circle.",
+    "formula": "$\\sin x<x<\\tan x$ for $0<x<\\pi/2$",
+    "steps": [
+      "Rearrange to get $\\cos x<\\frac{\\sin x}{x}<1$.",
+      "Both bounds approach one as $x$ approaches zero from the right. The quotient is even, so the left limit agrees."
+    ],
+    "answer": "$\\lim_{x\\to0}\\frac{\\sin x}{x}=1$"
+  },
+  {
+    "topic": "Calculus",
+    "prompts": [
+      "Explain integration and the fundamental theorem of calculus.",
+      "What is the difference between definite and indefinite integrals? Why add a constant C?"
+    ],
+    "concept": "Integration reverses differentiation. A definite integral measures signed accumulation.",
+    "formula": "If $F'=f$, then $\\int_a^b f(x)\\,dx=F(b)-F(a)$.",
+    "steps": [
+      "For $f(x)=2x$, an antiderivative is $F(x)=x^2$.",
+      "Any constant differentiates to zero, so $\\int 2x\\,dx=x^2+C$.",
+      "Between 1 and 3 the constants cancel."
+    ],
+    "answer": "$\\int_1^3 2x\\,dx=9-1=8$"
+  },
+  {
+    "topic": "Calculus",
+    "prompts": [
+      "How do I use integration by parts?",
+      "How can I integrate a product like x times e to the x?"
+    ],
+    "concept": "Integration by parts reverses the product rule. Choose a factor that gets simpler when differentiated.",
+    "formula": "$\\int u\\,dv=uv-\\int v\\,du$",
+    "steps": [
+      "For $\\int xe^x\\,dx$, choose $u=x$ and $dv=e^x\\,dx$.",
+      "Then $du=dx$ and $v=e^x$. Substitution leaves $xe^x-\\int e^x\\,dx$."
+    ],
+    "answer": "$\\int xe^x\\,dx=(x-1)e^x+C$"
+  },
+  {
+    "topic": "Calculus",
+    "prompts": [
+      "Explain maxima and minima of functions.",
+      "How do I use the second derivative to find turning points?"
+    ],
+    "concept": "At a smooth interior extremum the tangent is horizontal.",
+    "formula": "Solve $f'(x)=0$, then inspect $f''(x)$.",
+    "steps": [
+      "Try $f(x)=x^2-6x+11$. Setting $2x-6=0$ gives $x=3$.",
+      "Since $f''(3)=2>0$, the graph curves upward there. A negative value indicates a local maximum. If zero, check the signs of the slope on both sides."
+    ],
+    "answer": "The minimum here is $f(3)=2$. On a closed interval also check the endpoints."
+  },
+  {
+    "topic": "None",
+    "prompts": [
+      "Explain quadratic equations and how to find roots.",
+      "What is the discriminant and the quadratic formula?"
+    ],
+    "concept": "The discriminant tells you how many real roots a quadratic has.",
+    "formula": "$D=b^2-4ac,\\quad x=\\frac{-b\\pm\\sqrt D}{2a}$",
+    "steps": [
+      "For $x^2-5x+6=0$ the coefficients are $1,-5,6$.",
+      "Compute $D=25-24=1$. Positive gives two real roots, zero a repeated root and negative two non-real conjugates for real coefficients."
+    ],
+    "answer": "The roots are $2$ and $3$. Their sum is $5$ and product is $6$."
+  },
+  {
+    "topic": "None",
+    "prompts": [
+      "Explain the sum and product of roots using Vieta's formulas.",
+      "How are the coefficients of a quadratic related to its roots?"
+    ],
+    "concept": "Work with both roots without finding either explicitly.",
+    "formula": "$\\alpha+\\beta=-b/a,\\quad \\alpha\\beta=c/a$",
+    "steps": [
+      "Expand $a(x-\\alpha)(x-\\beta)$ and compare coefficients with $ax^2+bx+c$.",
+      "For $2x^2-7x+3=0$, the sum is $7/2$ and product is $3/2$."
+    ],
+    "answer": "$\\alpha^2+\\beta^2=(\\alpha+\\beta)^2-2\\alpha\\beta=49/4-3=37/4$"
+  },
+  {
+    "topic": "None",
+    "prompts": [
+      "Explain trigonometry, sine, cosine and basic identities.",
+      "Why is sine squared plus cosine squared always one?"
+    ],
+    "concept": "On the unit circle, cosine and sine are the horizontal and vertical coordinates.",
+    "formula": "$\\cos^2\\theta+\\sin^2\\theta=1$",
+    "steps": [
+      "The radius is 1. Apply Pythagoras to the horizontal and vertical components.",
+      "If $\\sin\\theta=3/5$, then $\\cos^2\\theta=1-9/25=16/25$. Check the quadrant before choosing the sign."
+    ],
+    "answer": "$\\cos\\theta=4/5$ in quadrant I and $-4/5$ in quadrant II."
+  },
+  {
+    "topic": "None",
+    "prompts": [
+      "Derive the double angle identities for sin 2x and cos 2x.",
+      "Explain trigonometric addition and subtraction formulas."
+    ],
+    "concept": "A double angle is the sum of two equal angles.",
+    "formula": "$\\sin(A+B)=\\sin A\\cos B+\\cos A\\sin B$",
+    "steps": [
+      "Set $A=B=x$ to get $\\sin(2x)=2\\sin x\\cos x$.",
+      "The cosine addition formula gives $\\cos(2x)=\\cos^2x-\\sin^2x$."
+    ],
+    "answer": "$\\cos(2x)=2\\cos^2x-1=1-2\\sin^2x$"
+  },
+  {
+    "topic": "None",
+    "prompts": [
+      "What is an arithmetic progression? Find the nth term and sum of an AP.",
+      "Explain sequences with a common difference."
+    ],
+    "concept": "An arithmetic progression adds the same difference at each step.",
+    "formula": "$a_n=a+(n-1)d,\\quad S_n=\\frac n2(a+a_n)$",
+    "steps": [
+      "In $3,7,11,\\ldots$ the first term is 3 and the common difference is 4.",
+      "To reach term ten, take nine steps. This gives $3+9(4)=39$. Pair the first and last terms. Each pair sums to 42."
+    ],
+    "answer": "$a_{10}=39$ and $S_{10}=5(42)=210$."
+  },
+  {
+    "topic": "None",
+    "prompts": [
+      "Explain geometric progressions and the sum of a GP.",
+      "How do I find an infinite geometric series with common ratio?"
+    ],
+    "concept": "Each term is the preceding term multiplied by a fixed ratio.",
+    "formula": "$a_n=ar^{n-1},\\quad S_n=a(1-r^n)/(1-r)$ for $r\\ne1$",
+    "steps": [
+      "Write the sum twice, once multiplied by $r$. Subtract to cancel the middle terms.",
+      "When $\\lvert r\\rvert<1$, $r^n$ tends to zero, so $S_\\infty=a/(1-r)$."
+    ],
+    "answer": "For $6+3+1.5+\\ldots$ the infinite sum is $6/(1-1/2)=12$."
+  },
+  {
+    "topic": "None",
+    "prompts": [
+      "Explain the binomial theorem and the general term of an expansion.",
+      "How do I find a coefficient in a binomial expansion?"
+    ],
+    "concept": "Choose which factors contribute the second term.",
+    "formula": "$T_{r+1}=\\binom nr a^{n-r}b^r$ in $(a+b)^n$",
+    "steps": [
+      "To find the coefficient of $x^2$ in $(1+2x)^5$, choose $2x$ from exactly two factors.",
+      "There are $\\binom52=10$ choices, and each contributes $4x^2$."
+    ],
+    "answer": "The coefficient is $10\\cdot4=40$."
+  },
+  {
+    "topic": "None",
+    "prompts": [
+      "Explain complex numbers, modulus and conjugates.",
+      "What is the imaginary unit i? How do I divide complex numbers?"
+    ],
+    "concept": "A complex number has a real and an imaginary component. Multiply by its conjugate to get a real product.",
+    "formula": "$i^2=-1,\\quad(a+bi)(a-bi)=a^2+b^2$",
+    "steps": [
+      "For $z=3+4i$, the conjugate is $3-4i$ and the modulus is $\\sqrt{9+16}=5$.",
+      "Multiply the numerator and denominator of $1/z$ by the conjugate."
+    ],
+    "answer": "$\\frac1{3+4i}=\\frac{3-4i}{25}$"
+  },
+  {
+    "topic": "None",
+    "prompts": [
+      "What are logarithms? Explain log rules.",
+      "How do I solve logarithmic equations using the product rule of logs?"
+    ],
+    "concept": "A logarithm is an exponent. Its argument must be positive.",
+    "formula": "$\\log_b(uv)=\\log_b u+\\log_b v$ for $u,v>0$ and $b>0,\\ b\\ne1$",
+    "steps": [
+      "For $\\log_2 x+\\log_2(x-2)=3$ first restrict $x>2$.",
+      "Combine to get $x(x-2)=2^3=8$, hence $(x-4)(x+2)=0$."
+    ],
+    "answer": "Only $x=4$ works. The domain excludes $-2$."
+  },
+  {
+    "topic": "Probability",
+    "prompts": [
+      "Explain probability with coins and dice. What is a sample space?",
+      "How do I calculate the chance of independent events?"
+    ],
+    "concept": "For equally likely outcomes count the favourable cases and divide by the total.",
+    "formula": "$P(E)=\\frac{\\text{favourable outcomes}}{\\text{total outcomes}}$",
+    "steps": [
+      "Two independent fair coin tosses yield HH, HT, TH and TT.",
+      "Exactly one head occurs in HT and TH. There are two favourable outcomes out of four."
+    ],
+    "answer": "The probability is $2/4=1/2$. Independence also gives $P(HH)=1/2\\cdot1/2=1/4$."
+  },
+  {
+    "topic": "Probability",
+    "prompts": [
+      "What is conditional probability? How do dependent events work?",
+      "How does sampling without replacement change the probability?"
+    ],
+    "concept": "Once you know event B occurred, restrict the sample space to B.",
+    "formula": "$P(A\\mid B)=\\frac{P(A\\cap B)}{P(B)}$ for $P(B)>0$.",
+    "steps": [
+      "Roll a fair die. Let A mean greater than 3 and B mean even.",
+      "Given B, only $\\{2,4,6\\}$ remain. Of these, $\\{4,6\\}$ also belong to A."
+    ],
+    "answer": "$P(A\\mid B)=2/3$"
+  },
+  {
+    "topic": "Probability",
+    "prompts": [
+      "Explain Bayes theorem and prior probabilities.",
+      "How do I reverse a conditional probability using Bayes rule?"
+    ],
+    "concept": "Bayes’ rule reverses a conditional probability by accounting for how often each cause occurs.",
+    "formula": "$P(A\\mid B)=P(B\\mid A)P(A)/P(B)$",
+    "steps": [
+      "Choose one of two boxes equally often. A red ball has probability $3/4$ in box A and $1/4$ in box B.",
+      "The overall red probability is $(3/4)(1/2)+(1/4)(1/2)=1/2$. The probability of box A and red together is $3/8$."
+    ],
+    "answer": "Given red, the probability of box A is $(3/8)/(1/2)=3/4$."
+  },
+  {
+    "topic": "Probability",
+    "prompts": [
+      "Explain permutations and combinations.",
+      "When does order matter in nPr and nCr?"
+    ],
+    "concept": "A permutation counts ordered choices. A combination ignores order.",
+    "formula": "$P(n,r)=\\frac{n!}{(n-r)!},\\quad\\binom nr=\\frac{P(n,r)}{r!}$",
+    "steps": [
+      "Choosing a captain and vice-captain from 5 people gives $5\\cdot4=20$ ordered pairs.",
+      "For a two-person team, each pair was counted twice, once for each order."
+    ],
+    "answer": "There are $20/2=10$ unordered teams."
+  },
+  {
+    "topic": "Vectors",
+    "prompts": [
+      "Explain vectors and the dot product.",
+      "How do I find the angle between two vectors or check perpendicularity?"
+    ],
+    "concept": "The dot product measures alignment between two vectors.",
+    "formula": "$\\vec a\\cdot\\vec b=\\lVert a\\rVert\\lVert b\\rVert\\cos\\theta$",
+    "steps": [
+      "For $(1,2)$ and $(2,-1)$, multiply matching coordinates and add.",
+      "The result is $1(2)+2(-1)=0$. Both vectors are nonzero."
+    ],
+    "answer": "The angle is $90^\\circ$. The vectors are perpendicular."
+  },
+  {
+    "topic": "Vectors",
+    "prompts": [
+      "How do I compute a cross product?",
+      "Explain perpendicular vectors and the area of a parallelogram in 3D."
+    ],
+    "concept": "A cross product is perpendicular to both inputs. Its magnitude gives the parallelogram area.",
+    "formula": "$\\lVert a\\times b\\rVert=\\lVert a\\rVert\\lVert b\\rVert\\sin\\theta$",
+    "steps": [
+      "Take $a=(2,0,0)$ and $b=(0,3,0)$. The angle is $90^\\circ$.",
+      "The right-hand rule gives the positive z-direction. The magnitude is $2\\cdot3=6$."
+    ],
+    "answer": "$a\\times b=(0,0,6)$. The triangle area is 3."
+  },
+  {
+    "topic": "Matrices",
+    "prompts": [
+      "Explain matrices, determinants and matrix inverses.",
+      "How do I invert a two by two matrix and tell if it is singular?"
+    ],
+    "concept": "An inverse undoes a linear transformation. A zero determinant means the transformation loses information.",
+    "formula": "$A=\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix},\\quad\\det A=ad-bc$",
+    "steps": [
+      "If the determinant is nonzero, swap the diagonal entries and negate the other two.",
+      "Divide by $ad-bc$. For $A=\\begin{pmatrix}2&1\\\\3&2\\end{pmatrix}$ the determinant is $4-3=1$."
+    ],
+    "answer": "$A^{-1}=\\begin{pmatrix}2&-1\\\\-3&2\\end{pmatrix}$. Multiplying by $A$ gives the identity."
+  },
+  {
+    "topic": "Matrices",
+    "prompts": [
+      "Explain matrix multiplication by rows and columns.",
+      "When can two matrices be multiplied?"
+    ],
+    "concept": "The number of columns on the left must equal the number of rows on the right.",
+    "formula": "$(AB)_{ij}=\\sum_k A_{ik}B_{kj}$",
+    "steps": [
+      "Multiplying a $2\\times3$ matrix by a $3\\times2$ matrix gives a $2\\times2$ matrix.",
+      "For a row $(1,2,3)$ and column $(4,5,6)^T$, multiply matching entries and sum."
+    ],
+    "answer": "That entry is $4+10+18=32$. Order matters in matrix multiplication."
+  },
+  {
+    "topic": "Coordinate geometry",
+    "prompts": [
+      "How do I calculate slope and write the equation of a straight line through two points?",
+      "Explain coordinate geometry and the gradient formula."
+    ],
+    "concept": "Slope compares vertical change with horizontal change.",
+    "formula": "$m=\\frac{y_2-y_1}{x_2-x_1},\\quad y-y_1=m(x-x_1)$",
+    "steps": [
+      "For $(1,2)$ and $(4,8)$ the slope is $(8-2)/(4-1)=2$.",
+      "Use either point to get $y-2=2(x-1)$."
+    ],
+    "answer": "The line is $y=2x$. If only the x-coordinates agree, the line is vertical instead."
+  },
+  {
+    "topic": "Coordinate geometry",
+    "prompts": [
+      "How do I find the centre and radius of a circle?",
+      "Explain completing the square in the equation of a circle."
+    ],
+    "concept": "All points on a circle are the same distance from its centre.",
+    "formula": "$(x-h)^2+(y-k)^2=r^2$",
+    "steps": [
+      "For $x^2+y^2-6x+4y-12=0$, group the terms by variable.",
+      "Complete the squares by adding 9 and 4 on both sides. Then $(x-3)^2+(y+2)^2=25$."
+    ],
+    "answer": "The centre is $(3,-2)$ and the radius is $5$."
+  },
+  {
+    "topic": "3D geometry",
+    "prompts": [
+      "Explain distance between two points in three dimensions.",
+      "How do I use the Pythagorean theorem in space?"
+    ],
+    "concept": "Distance combines the independent changes along each axis.",
+    "formula": "$d=\\sqrt{(\\Delta x)^2+(\\Delta y)^2+(\\Delta z)^2}$",
+    "steps": [
+      "From $(1,2,3)$ to $(4,6,15)$ the changes are 3, 4 and 12.",
+      "Square the changes and add them to obtain $9+16+144=169$."
+    ],
+    "answer": "The distance is $\\sqrt{169}=13$."
+  }
+]

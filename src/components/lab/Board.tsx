@@ -396,12 +396,12 @@ function Graph({ index, lesson }: { index: number; lesson: Lesson | null }) {
 export default function Board({
   initial,
   signed,
-  configured,
+  facultyAI,
   doubt,
 }: {
   initial: number;
   signed: boolean;
-  configured: boolean;
+  facultyAI: boolean;
   doubt: boolean;
 }) {
   const [index, select] = useState(initial),
@@ -437,7 +437,7 @@ export default function Board({
       </div>
       <Tutor
         signed={signed}
-        configured={configured}
+        facultyAI={facultyAI}
         doubt={doubt}
         onLesson={(l) => {
           set(l);

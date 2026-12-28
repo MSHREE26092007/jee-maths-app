@@ -9,12 +9,10 @@ export default function Coach({
   weak?: string;
   notes?: string;
 }) {
-  const [adult, check] = useState(false),
-    [result, set] = useState<Lesson>(),
+  const [result, set] = useState<Lesson>(),
     [error, warn] = useState(""),
     [loading, wait] = useState(false);
-  async function ask(question: string) {
-    if (!adult) return;
+  async function ask(coach: string) {
     wait(true);
     warn("");
     set(undefined);
@@ -22,7 +20,10 @@ export default function Coach({
       const res = await fetch("/api/tutor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, adultConfirmed: adult }),
+        body: JSON.stringify({
+          question: notes ? notes.slice(0, 2100) : weak,
+          coach,
+        }),
       });
       const out = await res.json();
       if (!res.ok) throw Error(out.error);
@@ -35,56 +36,30 @@ export default function Coach({
   }
   return (
     <details className="coach no-print">
-      <summary>
-        {notes ? "Generate revision notes" : "Personal AI coach"} · Adult
-        testing
-      </summary>
+      <summary>{notes ? "Revise lesson notes" : "Personal AI coach"}</summary>
       <div className="stack">
-        <label>
-          <input
-            type="checkbox"
-            checked={adult}
-            onChange={(e) => check(e.target.checked)}
-          />{" "}
-          I am 18 or older and agree to send{" "}
-          {notes ? "the published lesson notes" : "my selected topic"} to
-          Gemini.
-        </label>
+        <small>
+          {notes
+            ? "Match the published notes to a worked revision example."
+            : "Practise your focus chapter with the ApexJEE tutor."}
+        </small>
         {notes ? (
-          <button
-            disabled={!adult || loading}
-            onClick={() =>
-              ask(
-                "Summarize these JEE maths notes into key concepts, formulas, revision steps and a practice question. " +
-                  notes.slice(0, 2100),
-              )
-            }
-          >
-            Summarize lesson
+          <button type="button" disabled={loading} onClick={() => ask("notes")}>
+            Find revision example
           </button>
         ) : (
           <div className="row">
             <button
-              disabled={!adult || loading}
-              onClick={() =>
-                ask(
-                  "Build a personal 45-minute JEE study plan for my focus chapter " +
-                    weak +
-                    ". Include a worked example and time for a self-test.",
-                )
-              }
+              type="button"
+              disabled={loading}
+              onClick={() => ask("plan")}
             >
               Plan my session
             </button>
             <button
-              disabled={!adult || loading}
-              onClick={() =>
-                ask(
-                  "Write a fresh JEE problem on " +
-                    weak +
-                    ". Give the problem in concept, then show the formula, worked steps and answer.",
-                )
-              }
+              type="button"
+              disabled={loading}
+              onClick={() => ask("practice")}
             >
               Generate practice
             </button>
