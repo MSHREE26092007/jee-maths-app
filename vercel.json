@@ -1,6 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "functions": { "api/compute.py": { "maxDuration": 20 } },
+  "functions": {
+    "api/compute.py": { "maxDuration": 20, "excludeFiles": "server-assets/**" },
+    "api/explain.py": {
+      "maxDuration": 210,
+      "includeFiles": "server-assets/qwen.gguf"
+    }
+  },
   "regions": ["iad1"]
 }

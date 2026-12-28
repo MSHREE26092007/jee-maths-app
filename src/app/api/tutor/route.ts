@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { mutateDb, pageSession, user, staff } from "@/lib/db";
 import { topics, valid } from "@/lib/tutor";
-export const maxDuration = 60;
+export const maxDuration = 240;
 const error = (status: number, message: string) =>
   Response.json({ error: message }, { status });
 const properties = {
@@ -82,14 +82,14 @@ export async function POST(req: NextRequest) {
     );
   if (local) {
     try {
-      const { teach, coach } = await import("@/lib/teacher/student");
+      const { solveQuestion, coach } = await import("@/lib/teacher/student");
       const lesson = body.coach
         ? await coach(body.coach, question)
-        : await teach(question.trim(), history);
+        : await solveQuestion(question.trim(), history);
       if (lesson && valid(lesson)) return Response.json(lesson);
       return error(
         422,
-        "I couldn’t verify this exact problem. Check the notation or try the on-device AI below.",
+        "I couldn’t complete this solution. Include all the given values, conditions and what you need to find.",
       );
     } catch {
       return error(

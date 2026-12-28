@@ -757,10 +757,123 @@ def counting(q):
     raise ValueError()
 
 
+def diagonals(q):
+    shape = re.fullmatch(
+        r"(?:number of diagonals (?:in|of)|how many diagonals (?:are there in|does|in)) "
+        r"(?:an? |the )?(?:regular |convex )?"
+        r"(?:([a-z]+)|(\d{1,5})[ -](?:gon|sided polygon)|polygon (?:with|of) (\d{1,5}) (?:sides|vertices))(?: have)?",
+        q,
+    )
+    require(shape)
+    names = "triangle quadrilateral pentagon hexagon heptagon octagon nonagon decagon hendecagon dodecagon".split()
+    known = {name: n for n, name in enumerate(names, 3)}
+    known.update(square=4, rectangle=4, rhombus=4, undecagon=11)
+    n = known.get(shape[1], 0) if shape[1] else int(shape[2] or shape[3])
+    require(n >= 3)
+    return lesson(
+        "A diagonal joins two non-adjacent vertices of a polygon.",
+        m(r"D=\frac{n(n-3)}{2}"),
+        [
+            f"The polygon has {n} vertices. From one vertex, exclude itself and its two neighbours. This leaves "
+            + m(f"{n}-3={n-3}")
+            + " choices.",
+            "Count these choices at every vertex to get "
+            + m(rf"{n}\times {n-3}={n*(n-3)}")
+            + ".",
+            "Every diagonal was counted from both ends. Divide by two to get "
+            + m(rf"\frac{{{n*(n-3)}}}{{2}}={n*(n-3)//2}")
+            + ".",
+        ],
+        m(n * (n - 3) // 2),
+    )
+
+
+def word_problem(q):
+    pair = re.fullmatch(
+        r"(?:find )?(?:two|2) (positive )?(?:real )?numbers (?:have|with|whose)(?: a)? sum(?: of| is)? (-?\d{1,5}),? (?:and )?(?:a |their )?product(?: of| is)? (-?\d{1,5})(?:[.,]? (?:find|what are) (?:the |these |both )?(?:numbers|them))?",
+        q,
+    )
+    if pair:
+        total, product = int(pair[2]), int(pair[3])
+        d = total**2 - 4 * product
+        formula = m(r"t^2-St+P=0")
+        t = s.Symbol("t")
+        steps = [
+            "If one number is $t$, the other is $S-t$. Their product gives "
+            + m(f"t({total}-t)={product}")
+            + ".",
+            "Rearrange to get " + m(tex(t**2 - total * t + product) + "=0") + ".",
+            "Calculate the discriminant " + m(r"D=S^2-4P=" + str(d)) + ".",
+        ]
+        if d < 0:
+            steps.append("A negative discriminant rules out real roots.")
+            answer = "There is no real pair."
+        else:
+            a, b = (total - s.sqrt(d)) / 2, (total + s.sqrt(d)) / 2
+            steps.append(
+                "Apply the quadratic formula "
+                + m(r"t=\frac{S\pm\sqrt{D}}{2}")
+                + " to get "
+                + m(a)
+                + " and "
+                + m(b)
+                + "."
+            )
+            if pair[1] and a <= 0:
+                steps.append("The smaller root is not positive.")
+                answer = "There is no positive pair."
+            else:
+                steps.append(
+                    "Check the sum "
+                    + m(s.simplify(a + b))
+                    + " and product "
+                    + m(s.simplify(a * b))
+                    + " against the question."
+                )
+                answer = m(a) + " and " + m(b)
+        return lesson(
+            "Recover two numbers from their sum $S$ and product $P$.",
+            formula,
+            steps,
+            answer,
+        )
+
+    bag = re.fullmatch(
+        r"(?:an? )?(?:bag|box|urn) (?:has|contains) (\d{1,5}) ([a-z]+)(?: balls?)? and (\d{1,5}) ([a-z]+) balls?[.,]? (?:what is |find |calculate )?(?:the )?probability of (?:drawing|picking|selecting) (?:a |one |an )?([a-z]+) ball(?: at random)?",
+        q,
+    )
+    if bag:
+        counts = {bag[2]: int(bag[1]), bag[4]: int(bag[3])}
+        target = bag[5]
+        total = sum(counts.values())
+        require(len(counts) == 2 and total > 0 and target in counts)
+        hits = counts[target]
+        return lesson(
+            "One random draw gives every ball the same chance.",
+            m(r"P(E)=\frac{\text{favourable outcomes}}{\text{total outcomes}}"),
+            [
+                "Count all the balls. " + m(f"{bag[1]}+{bag[3]}={total}") + ".",
+                f"There are {hits} {target} balls, so {hits} outcomes are favourable.",
+                "Divide the two counts and simplify "
+                + m(rf"\frac{{{hits}}}{{{total}}}={tex(s.Rational(hits,total))}")
+                + ".",
+            ],
+            m(s.Rational(hits, total)),
+            "Probability",
+        )
+    raise ValueError()
+
+
 def solve(question):
     require(isinstance(question, str) and 0 < len(question) <= 420)
     q = clean(question)
     require(0 < len(q) <= 320 and not re.search(r"\d{8}|[^\x20-\x7e√°]", q))
+    if re.match(
+        r"^(?:(?:two|2) (?:positive )?(?:real )?numbers |(?:an? )?(?:bag|box|urn) )", q
+    ):
+        return word_problem(q)
+    if "diagonals" in q:
+        return diagonals(q)
     if re.match(r"^(limit|lim)\b|^lim_", q):
         return limits(q)
     if re.match(

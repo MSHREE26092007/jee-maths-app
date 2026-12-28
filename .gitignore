@@ -31,3 +31,5 @@ next-env.d.ts
 # Reproducible tutor model and OCR assets
 .tutor/
 public/ocr/
+
+server-assets/

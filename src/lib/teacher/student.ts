@@ -1,8 +1,9 @@
+import { bankLesson } from "./bank";
 import { chapters, question as practice } from "@/data/jeeData";
 import { type Lesson } from "../tutor";
 import { algebra, normalize, worked } from "./algebra";
 import lessons from "./lessons.json";
-import { compute } from "./compute";
+import { compute, explain } from "./compute";
 import { asset, embed } from "./embeddings.mjs";
 
 let index: number[][][];
@@ -139,6 +140,23 @@ function followUp(q: string) {
     )
   );
 }
+export async function solveQuestion(question: string, history: string[]) {
+  const lesson = await teach(question, history);
+  if (lesson) return lesson;
+  const q = normalize(question);
+  const prior =
+    (followUp(q) ||
+      /^(?:what if|what about|instead|why |how did|explain (?:that|the |step )|now |and )/.test(
+        q,
+      )) &&
+    previous(history);
+  return explain(
+    prior
+      ? "Previous problem: " + prior + "\nFollow-up: " + question
+      : question,
+  );
+}
+
 export async function teach(
   question: string,
   history: string[],
@@ -164,7 +182,10 @@ export async function teach(
       );
     }
     const problem =
-      algebra(prior) ?? coordinates(prior) ?? (await compute(prior));
+      bankLesson(prior) ??
+      algebra(prior) ??
+      coordinates(prior) ??
+      (await compute(prior));
     if (problem) {
       const step = Number(q.match(/step (\d+)/)?.[1]) || 1;
       if (step > problem.steps.length) return null;
@@ -182,7 +203,7 @@ export async function teach(
       };
     }
   }
-  const direct = coordinates(q) ?? algebra(q);
+  const direct = bankLesson(question) ?? coordinates(q) ?? algebra(q);
   if (direct) {
     if (direct.steps.length === 1)
       direct.steps.push(
@@ -196,7 +217,7 @@ export async function teach(
   // for a calculation, proof or word problem.
   const prompt = prior || q;
   const problem =
-    /[0-9=+^*/<>!∫π]|\b(?:solve|prove|evaluate|simplify|integrate|differentiate|calculate|compute|dice|coins?|determinant of|sum of|how many|show that|tossed|drawn|given that|a bag|if)\b/i.test(
+    /[0-9=+^*/<>!∫π]|\b(?:solve|prove|verify|disprove|derive|evaluate|find|simplify|integrate|differentiate|calculate|compute|dice|coins?|determinant of|sum of|how many|show that|tossed|drawn|given that|a bag|if)\b/i.test(
       prompt,
     );
   if (problem) return await compute(prompt);

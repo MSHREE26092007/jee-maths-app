@@ -7,6 +7,16 @@ from api.compute import solve
 class TutorMath(TestCase):
     def test_solutions_include_steps(self):
         samples = {
+            "Find the number of diagonals of a regular decagon.": "$35$",
+            "How many diagonals does a 21-sided polygon have?": "$189$",
+            "How many diagonals are there in a convex polygon with 8 vertices?": "$20$",
+            "Find the number of diagonals in a triangle": "$0$",
+            "Two positive numbers have sum 14 and product 45. Find both numbers.": "$5$ and $9$",
+            "Two numbers with sum 3 and product -10": "$-2$ and $5$",
+            "Two positive numbers have sum 5 and product 0": "no positive pair",
+            "Two real numbers have sum 1 and product 4": "no real pair",
+            "A bag contains 2 red and 3 blue balls. What is the probability of drawing a red ball?": r"\frac{2}{5}",
+            "An urn has 8 black and 4 green balls. Find the probability of picking a black ball": r"\frac{2}{3}",
             "limit of sin x / x as x tends to 0": "$1$",
             "lim x->0 (1-cos x)/x^2": r"\frac{1}{2}",
             "lim x->2 (x^2-4)/(x-2)": "$4$",
@@ -44,6 +54,7 @@ class TutorMath(TestCase):
 
     def test_rejects_ambiguous_and_excessive_inputs(self):
         for problem in [
+            "A bag has 3 green and 7 blue balls. Find the probability of picking two blue balls",
             "integrate 1/x from -1 to 1",
             "solve x^99999=4", "solve x.__class__=0",
             "Solve x^x^x^x=1", "Integrate __import__('os')",

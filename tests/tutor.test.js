@@ -13,6 +13,7 @@ test("tutor enforces access, rejects invalid media, and validates provider outpu
     }),
   );
   const key = process.env.GEMINI_API_KEY;
+  const computeKey = process.env.TUTOR_COMPUTE_KEY;
   const fetcher = spyOn(globalThis, "fetch").mockRejectedValue(
     Error("must not contact external service"),
   );
@@ -130,7 +131,36 @@ test("tutor enforces access, rejects invalid media, and validates provider outpu
       Object.keys(fixture).sort(),
     );
     expect((await send()).status).toBe(429);
+
+    account.role = "student";
+    account.tutorTimes = [];
+    process.env.TUTOR_COMPUTE_KEY = "private-worker-key";
+    const generated = {
+      ...fixture,
+      source: "generated",
+      steps: ["First calculation", "Check the result"],
+    };
+    const question = "A right triangle has legs 8 and 15. Find its hypotenuse.";
+    fetcher
+      .mockResolvedValueOnce(Response.json(null, { status: 422 }))
+      .mockResolvedValueOnce(Response.json(generated));
+    const studentAnswer = await send({ question });
+    expect(studentAnswer.status).toBe(200);
+    expect(await studentAnswer.json()).toEqual(generated);
+    const [symbolic, model] = fetcher.mock.calls.slice(-2);
+    expect(symbolic[0]).toEndWith("/api/compute");
+    expect(model[0]).toEndWith("/api/explain");
+    expect(model[1].headers.authorization).toBe("Bearer private-worker-key");
+    expect(model[1].redirect).toBe("error");
+    expect(JSON.parse(model[1].body)).toEqual({ question });
+    account.tutorTimes = [];
+    fetcher
+      .mockResolvedValueOnce(Response.json(null, { status: 422 }))
+      .mockResolvedValueOnce(Response.json({ ...generated, steps: [] }));
+    expect((await send({ question })).status).toBe(503);
   } finally {
+    if (computeKey === undefined) delete process.env.TUTOR_COMPUTE_KEY;
+    else process.env.TUTOR_COMPUTE_KEY = computeKey;
     if (key === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = key;
     session.mockRestore();

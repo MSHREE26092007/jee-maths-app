@@ -464,10 +464,3 @@
 .tutor [role="alert"] {
   color: #ffd3a1;
 }
-.device-help {
-  margin: 6px 0 15px;
-  padding: 15px 0;
-  border-block: 1px solid #354565;
-}
-.device-help strong { font-size: 15px; }
-.device-help button { font-size: 14px; margin-top: 6px; }

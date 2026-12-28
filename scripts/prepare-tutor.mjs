@@ -4,8 +4,6 @@ import { embed } from "../src/lib/teacher/embeddings.mjs";
 
 await mkdir("public/ocr", { recursive: true });
 for (const [from, to] of [
-  ["@wllama/wllama/esm/wasm/wllama.wasm", "wllama.wasm"],
-  ["@wllama/wllama/LICENCE", "LICENSE-wllama.txt"],
   ["tesseract.js/dist/worker.min.js", "worker.min.js"],
   [
     "tesseract.js-core/tesseract-core-lstm.wasm.js",
@@ -73,3 +71,6 @@ await writeFile(".tutor/index.json", JSON.stringify(vectors));
 console.log(
   "Indexed " + lessons.length + " maths lessons for the student tutor.",
 );
+
+if (process.env.VERCEL_ENV === "production" || process.env.PREPARE_REASONER === "1")
+  await import("./prepare-reasoner.mjs");

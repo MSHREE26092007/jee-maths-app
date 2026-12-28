@@ -13,6 +13,26 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Lesson } from "@/lib/tutor";
 import MathRenderer from "../MathRenderer";
 
+function Working() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const timer = window.setInterval(
+      () => setSeconds(Math.floor((Date.now() - start) / 1000)),
+      1000,
+    );
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <p className="pulse" role="status">
+      {seconds < 8
+        ? "Working through your question…"
+        : "Still solving. Longer solutions can take a few minutes. Keep this tab open."}
+      {seconds >= 8 && <span aria-hidden="true"> · {seconds}s</span>}
+    </p>
+  );
+}
+
 async function compress(file: File) {
   if (file.size > 16000000) throw Error();
   const bitmap = await createImageBitmap(file);
@@ -71,15 +91,11 @@ export default function Tutor({
     [listening, listen] = useState(false),
     [speaking, speak] = useState(false);
   const mic = useRef<{ abort: () => void }>(null);
-  const [running, status] = useState("");
-  const [ready, setReady] = useState(false);
-  const device = useRef<AbortController | null>(null);
+  const request = useRef<AbortController | null>(null);
   const last = turns.at(-1);
   useEffect(
     () => () => {
-      device.current?.abort();
-      if (device.current)
-        void import("@/lib/teacher/device").then((m) => m.release());
+      request.current?.abort();
       mic.current?.abort();
       window.speechSynthesis?.cancel();
     },
@@ -130,54 +146,6 @@ export default function Tutor({
     speak(true);
     speechSynthesis.speak(utterance);
   }
-  async function solveOnDevice() {
-    if (
-      !signed ||
-      facultyAI ||
-      busy ||
-      loading ||
-      listening ||
-      !question.trim()
-    )
-      return;
-    const controller = new AbortController();
-    device.current = controller;
-    warn("");
-    wait(true);
-    status("Preparing the on-device tutor…");
-    window.speechSynthesis?.cancel();
-    try {
-      const storage = await navigator.storage?.estimate?.().catch(() => null);
-      if (!ready && storage?.quota && storage.quota < 1400000000) {
-        warn(
-          "The browser allows too little storage for this model. Try a regular browser window with 1.4 GB free, or use Ask.",
-        );
-        return;
-      }
-      const { deviceLesson } = await import("@/lib/teacher/device");
-      const lesson = await deviceLesson(
-        question,
-        turns,
-        controller.signal,
-        status,
-      );
-      controller.signal.throwIfAborted();
-      update([...turns, { question, lesson }]);
-      ask("");
-      onLesson(lesson);
-      setReady(true);
-    } catch (e) {
-      if (!controller.signal.aborted)
-        warn(
-          e instanceof Error && e.message === "incomplete"
-            ? "The model did not finish. Try a shorter question."
-            : "Device AI could not start or finish. Check storage and browser support, or use Ask for the online solver.",
-        );
-    } finally {
-      status("");
-      wait(false);
-    }
-  }
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (
@@ -188,12 +156,13 @@ export default function Tutor({
       (!image && !question.trim())
     )
       return;
+    const controller = new AbortController();
+    request.current = controller;
     wait(true);
     warn("");
     window.speechSynthesis?.cancel();
     try {
       const history = turns
-        .filter((t) => t.lesson.source !== "device")
         .slice(-6)
         .map((t) =>
           JSON.stringify(facultyAI ? t : { question: t.question }).slice(
@@ -203,6 +172,7 @@ export default function Tutor({
         );
       const response = await fetch("/api/tutor", {
         method: "POST",
+        signal: controller.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
           facultyAI
@@ -226,8 +196,10 @@ export default function Tutor({
       attach("");
       onLesson(lesson);
     } catch {
-      warn("Connection interrupted. Please try again.");
+      if (!controller.signal.aborted)
+        warn("Connection interrupted. Please try again.");
     } finally {
+      request.current = null;
       wait(false);
     }
   }
@@ -273,18 +245,14 @@ export default function Tutor({
       )}
       {busy ? (
         <div>
-          <p className="pulse" role="status">
-            {running || "Checking your problem and working through the steps…"}
-          </p>
-          {running && (
-            <button
-              type="button"
-              className="glass"
-              onClick={() => device.current?.abort()}
-            >
-              Cancel
-            </button>
-          )}
+          <Working />
+          <button
+            type="button"
+            className="glass"
+            onClick={() => request.current?.abort()}
+          >
+            Cancel
+          </button>
         </div>
       ) : last ? (
         <div key={turns.length} aria-live="polite">
@@ -292,8 +260,8 @@ export default function Tutor({
           {last.lesson.source === "example" && (
             <strong>Concept lesson · Worked example</strong>
           )}
-          {last.lesson.source === "device" && (
-            <strong>Qwen on this device · Check the result</strong>
+          {last.lesson.source === "generated" && (
+            <strong>AI-generated solution · Check the result</strong>
           )}
           {[
             last.lesson.concept,
@@ -315,11 +283,9 @@ export default function Tutor({
                 {i === 0
                   ? "Concept"
                   : i === 1
-                    ? last.lesson.source === "device"
-                      ? "Check"
-                      : "Formula"
+                    ? "Formula"
                     : i === all.length - 1
-                      ? last.lesson.source === "device"
+                      ? last.lesson.source === "generated"
                         ? "Suggested answer"
                         : last.lesson.source === "example"
                           ? "Example result"
@@ -353,7 +319,7 @@ export default function Tutor({
           <p>
             {facultyAI
               ? "Type a problem or add a photo of your working."
-              : "Ask a maths question, scan a printed problem or try an example."}
+              : "Ask a JEE maths question or scan a printed problem for a step-by-step solution."}
           </p>
           {!facultyAI && signed && (
             <div className="tutor-examples">
@@ -362,6 +328,7 @@ export default function Tutor({
                 "Differentiate x³ + 2x at x = 3",
                 "Find the limit of sin(x)/x as x tends to 0",
                 "Explain Bayes’ theorem",
+                "Two positive numbers have sum 14 and product 45. Find both numbers.",
               ].map((text) => (
                 <button
                   className="glass"
@@ -507,29 +474,9 @@ export default function Tutor({
         </p>
       )}
       {error && <p role="alert">{error}</p>}
-      {signed && !facultyAI && (
-        <div className="device-help">
-          <strong>Have a word problem or proof?</strong>
-          <small>
-            {ready
-              ? "The model is ready on this device."
-              : "Try Qwen3.5 on this device. The first use downloads 1.28 GB from Hugging Face. Use Wi-Fi and a regular browser window with at least 1.4 GB of free storage. It may take several minutes."}{" "}
-            Your prompt stays in this browser when you use device AI. Check its
-            answers.
-          </small>
-          <button
-            type="button"
-            className="glass"
-            disabled={!question.trim() || listening || busy || loading}
-            onClick={solveOnDevice}
-          >
-            {ready ? "Solve with device AI" : "Download & solve on device"}
-          </button>
-        </div>
-      )}
       <small>
         {!facultyAI
-          ? "Ask uses ApexJEE’s server to solve maths and explain concepts. Photos stay on your device. Check scanned text and leave out personal details."
+          ? "ApexJEE solves questions on the server. No model download is needed. Photos stay on your device. Check scanned text and leave out personal details."
           : "Google Gemini receives your question, photo and recent turns. On the free tier, Google may review them and use them to improve its products. Omit personal or confidential details. Check the solution."}
       </small>
     </div>
