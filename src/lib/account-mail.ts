@@ -52,3 +52,50 @@ export async function sendCode(email: string, code: string, kind: Purpose) {
   if (!response.ok)
     throw new Error("Delivery failed (" + response.status + ")");
 }
+
+export function usingAgentMail() {
+  return Boolean(
+    process.env.AGENTMAIL_INBOX_ID && process.env.AGENTMAIL_API_KEY,
+  );
+}
+
+// Only the provider's organization verification API receives the sender code.
+// Never persist the code, echo it in a response or include provider bodies in logs.
+async function agentRequest(path: string, body?: Record<string, string>) {
+  if (!usingAgentMail()) throw new Error("No sender configured");
+  const result = await fetch("https://api.agentmail.to/v0/" + path, {
+    headers: {
+      Authorization: "Bearer " + process.env.AGENTMAIL_API_KEY,
+      "Content-Type": "application/json",
+    },
+    method: body ? "POST" : "GET",
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!result.ok) throw new Error("Sender operation unavailable");
+  return result.status === 204 ? {} : result.json();
+}
+
+// The API key is fixed for each Vercel deployment. Only cache a successful
+// check so the owner's confirmation takes effect across instances immediately.
+let confirmed = false;
+export async function senderPending() {
+  if (!usingAgentMail() || confirmed) return false;
+  const org = await agentRequest("organizations");
+  if (org.authentication_type === "agent" && org.agent_verified !== true)
+    return true;
+  confirmed = true;
+  return false;
+}
+
+export async function verifySender(code: string) {
+  const data = await agentRequest("agent/verify", { otp_code: code });
+  confirmed = data.verified === true;
+  return confirmed;
+}
+
+export async function resendSenderCode(email: string) {
+  await agentRequest("agent/human", { human_email: email });
+}

@@ -1,3 +1,5 @@
+import SenderSetup from "@/components/SenderSetup";
+import { usingAgentMail } from "@/lib/account-mail";
 import AccountForm from "@/components/AccountForm";
 import { verifyAccounts, studentTransition } from "@/lib/db";
 import { canReadPost, canReadNotice, canTeach } from "@/lib/permissions";
@@ -559,6 +561,7 @@ export default async function Page({
                   <p>{u.email} {u.verifiedAt && "· Verified"}</p>
                   {link("recover","Reset my password")}
                 </div>
+                {u.verifiedAt && usingAgentMail() && <SenderSetup/>}
                 <h2>Manage accounts</h2>
                 <p>Choose a role for each verified user. To link a parent, enter their student’s email. Faculty see only the students you assign.</p>
                 {!db.users.some(x=>x.role!=="admin" && (!verifyAccounts || x.verifiedAt)) && <p>Verified accounts will appear here after enrolment.</p>}

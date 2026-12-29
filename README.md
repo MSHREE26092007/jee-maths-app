@@ -86,6 +86,8 @@ On Vercel and Postgres, configure server-only AGENTMAIL_API_KEY and AGENTMAIL_IN
 
 Students enrol at /enroll. To provision staff or parents, have them create accounts and verify their identities before changing access at /admin. For parents, provide the linked student's email. Changes sign the affected account out. Faculty publish lectures, materials, assignments, announcements and classes from /teacher/toolkit. After granting a teacher role, select assigned students on that teacher’s card and save. This signs the teacher out. Existing batches and past classes do not grant access. Revoking a student hides affected class history from that teacher, including group recordings. Use a new class for the remaining roster. The standalone whiteboard is personal. Shared teaching boards remain available in scheduled classes.
 
+For an AgentMail agent organization, the owner first sets an ApexJEE password at /recover using the eight-digit account code. Sign in and use **Enable student emails** in /admin with AgentMail’s separate six-digit sender confirmation. The app submits it directly to AgentMail’s verification API on behalf of the signed-in owner. The sender code expires after 24 hours. Only the verified owner can request another one. AgentMail applies initial recipient limits even after confirmation.
+
 A deployment with APEX_STUDENT_TRANSITION=1 retains the previous student self-study login while the sender is pending. The option has no effect when a sender is configured. It never allows unverified staff or parent access. Omit the flag for regular production deployments. After email activation, existing unverified learners must use /recover to verify their address and set a new password.
 
 ## Operating limits

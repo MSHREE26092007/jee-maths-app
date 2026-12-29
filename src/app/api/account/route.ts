@@ -1,7 +1,7 @@
 import { NextRequest, after } from "next/server";
 import { mutateDb, user } from "@/lib/db";
 import { issueCode, finishCode, address, purpose } from "@/lib/account-codes";
-import { mailConfigured, sendCode } from "@/lib/account-mail";
+import { mailConfigured, sendCode, senderPending } from "@/lib/account-mail";
 
 function reply(error?: string, status = 400) {
   return Response.json(error ? { error } : { ok: true }, {
@@ -32,6 +32,13 @@ export async function POST(req: NextRequest) {
     if (!mailConfigured())
       return reply(
         "Email delivery is not configured yet. Please contact the owner.",
+        503,
+      );
+    // Unverified AgentMail senders can only deliver to the owner.
+    // Recovery always returns a generic response for unknown addresses.
+    if (kind !== "recover" && (await senderPending()))
+      return reply(
+        "Student email is awaiting the school owner’s confirmation. Please try again later.",
         503,
       );
     const ip =

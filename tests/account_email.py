@@ -15,9 +15,21 @@ with tempfile.TemporaryDirectory(dir=repo.parent) as tmp:
     root = f"http://127.0.0.1:{port}"
     (cwd / "inbox.cjs").write_text("""
 const realFetch = global.fetch;
+let verified = false;
 global.fetch = async (url, options) => {
   if (!String(url.url || url).startsWith("https://api.agentmail.to/")) return realFetch(url,options);
+  const path=new URL(url.url || url).pathname;
+  if (path==="/v0/organizations") return Response.json({ authentication_type:"agent",agent_verified:verified });
   const body=JSON.parse(options?.body || await url.text());
+  if(path==="/v0/agent/verify"){
+    verified=body.otp_code==="135789";
+    return Response.json({verified});
+  }
+  if(path==="/v0/agent/human"){
+    if(body.human_email!=="owner@example.test") throw Error("Unexpected owner");
+    return Response.json({ok:true});
+  }
+  if(!verified && body.to[0]!=="owner@example.test") throw Error("Sender unverified");
   if (!body.to[0].endsWith("@example.test")) throw Error("Unexpected recipient");
   require("fs").writeFileSync("delivery.json",JSON.stringify({to:body.to[0],code:body.text.match(/[0-9]{8}/)[0]}),{mode:0o600});
   return Response.json({message_id:"test"});
@@ -66,9 +78,24 @@ global.fetch = async (url, options) => {
                 return code
             old=secrets.token_urlsafe(22)
             assert not p.request.post("/api/study",data=dict(action="enroll",name="QA",email="qa@example.test",password=old)).ok
+            assert p.request.get("/api/account/sender").status == 403
+            assert p.request.post("/api/account",data=dict(action="request",kind="signup",email="qa@example.test")).status == 503
+            p.goto("/recover")
+            finish("owner@example.test","admin",secrets.token_urlsafe(22))
+            expect(p.get_by_text("Manage accounts",exact=True)).to_be_visible()
+            print("Owner setup, verification and admin login passed")
+            p.get_by_role("button", name="Request a sender code").click()
+            expect(p.get_by_text("Check the owner inbox.",exact=False)).to_be_visible()
+            p.fill("[name=senderCode]", "135789")
+            p.get_by_role("button",name="Enable student emails").click()
+            expect(p.get_by_text("AgentMail is active", exact=False)).to_be_visible()
+            print("Owner-only confirmation and delivery activation passed")
+            p = browser.new_page(base_url=root,viewport={"width":390,"height":844})
             p.goto("/enroll")
             p.fill("[name=name]","Learner QA")
             finish("qa@example.test","student",old)
+            assert p.request.get("/api/account/sender").status == 403
+            assert p.request.post("/api/account/sender",headers={"Origin":root},data=dict(action="resend")).status == 403
             print("Verified student registration, mobile layout and login passed")
             other=browser.new_page(base_url=root)
             assert other.request.post("/api/study",data=dict(action="login",email="qa@example.test",password=old)).ok
@@ -83,10 +110,6 @@ global.fetch = async (url, options) => {
             assert not other.request.post("/api/study",data=dict(action="login",email="qa@example.test",password=old)).ok
             assert not other.request.post("/api/account",data=dict(action="finish",kind="recover",email="qa@example.test",password=old,code=code)).ok
             print("Password reset, old password, old sessions and code replay checks passed")
-            p.goto("/recover")
-            finish("owner@example.test","admin",secrets.token_urlsafe(22))
-            expect(p.get_by_text("Manage accounts",exact=True)).to_be_visible()
-            print("Owner setup, verification and admin login passed")
             browser.close()
     finally:
         server.terminate()
