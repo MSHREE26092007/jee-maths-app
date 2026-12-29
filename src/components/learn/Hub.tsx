@@ -133,7 +133,9 @@ export default function Hub({ tab, archive }: { tab: string; archive: Row[] }) {
       const data = await api(payload);
       if (data.view) set(data.view);
       else if (
-        !["pushKey", "subscribe", "unsubscribe"].includes(payload.action)
+        !["pushKey", "subscribe", "unsubscribe", "testPush"].includes(
+          payload.action,
+        )
       )
         await load();
       if (data.result?.message) tell(data.result.message);
@@ -480,8 +482,7 @@ function Results({ d }: Props) {
 function Student(props: Props & { tab: string; archive: Row[] }) {
   const { d, tab, send, busy, archive } = props;
   const [chapter, choose] = useState(-1),
-    [year, filter] = useState(11),
-    [count, people] = useState(1000);
+    [year, filter] = useState(11);
   function start(mode: string, unit = -1, extra: Row = {}) {
     return send({ action: "start", mode, unit, ...extra });
   }
@@ -572,8 +573,11 @@ function Student(props: Props & { tab: string; archive: Row[] }) {
         </p>
         <h3>Previous years</h3>
         <div className="between">
+          <a className="accent" href="/pyq">
+            Main & Advanced chapter bank ↗
+          </a>
           <a className="accent" href="/tests/archive">
-            Build a chapter-wise past paper ↗
+            Timed Advanced sampler ↗
           </a>
           <a href="/tests">More timed tests ↗</a>
         </div>
@@ -683,37 +687,18 @@ function Student(props: Props & { tab: string; archive: Row[] }) {
                 Your rank is {d.standing.rank} of {d.standing.count}{" "}
                 participating learners.
               </b>
-              {d.standing.count >= 5 ? (
-                <>
-                  <label>
-                    What if the group had this many learners?
-                    <input
-                      type="number"
-                      min={5}
-                      max={10000000}
-                      value={count}
-                      onChange={(e) => people(Number(e.target.value))}
-                    />
-                  </label>
-                  <p>
-                    At the same {d.standing.percentile.toFixed(1)} percentile,
-                    estimated place{" "}
-                    {1 +
-                      Math.round(
-                        (1 - d.standing.percentile / 100) *
-                          Math.max(5, Math.min(count, 10000000)),
-                      )}
-                    .
-                  </p>
-                </>
-              ) : (
-                <small>Estimates unlock after five opted-in entries.</small>
-              )}
+              <p>
+                Weekly percentile · {d.standing.percentile.toFixed(2)}.{" "}
+                {d.standing.tied}{" "}
+                {d.standing.tied === 1 ? "learner has" : "learners have"} your
+                score.
+              </p>
             </>
           )}
           <small>
-            Percentile is the share of opted-in scores at or below yours. This
-            small group cannot predict an official JEE rank.
+            Only opted-in weekly entries count. Equal scores share a rank.
+            Percentile measures the share at or below your score. Official JEE
+            ranks come from the exam authority.
           </small>
         </div>
         <Results {...props} />

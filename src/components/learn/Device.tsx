@@ -27,22 +27,65 @@ export default function Device({
   const w = typeof window !== "undefined" ? (window as any) : null;
   useEffect(() => {
     if (!navigator.serviceWorker) return;
+    const received = (e: MessageEvent) => {
+      if (e.data === "apex-test-received")
+        tell("Test alert received on this device.");
+    };
+    navigator.serviceWorker.addEventListener("message", received);
+    const cleanup = () =>
+      navigator.serviceWorker.removeEventListener("message", received);
     navigator.serviceWorker.ready
-      .then((s) => s.pushManager?.getSubscription())
-      .then((x) => toggle(!!x))
+      .then(async (s) => {
+        const sub = await s.pushManager?.getSubscription();
+        if (!sub) return;
+        const r = await fetch("/api/learn", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "pushStatus", device: sub.toJSON() }),
+        });
+        if (r.ok) toggle(!!(await r.json()).registered);
+      })
       .catch(() => {});
-    if (compact) return;
+    if (compact) return cleanup;
     enable(localStorage.getItem("apex-owner") === d.owner);
     const script = document.createElement("script");
     script.src = "/notes.js";
     if (!w.notes) document.body.appendChild(script);
+    return cleanup;
   }, []);
+  async function test() {
+    try {
+      const sub = await (
+        await navigator.serviceWorker.ready
+      ).pushManager.getSubscription();
+      if (!sub) {
+        toggle(false);
+        tell("Enable alerts again on this device.");
+        return;
+      }
+      tell("Sending test. Check your device notifications for confirmation.");
+      const result = await send({ action: "testPush", device: sub.toJSON() });
+      if (!result) tell("Test could not be sent.");
+      if (result?.expired) {
+        await sub.unsubscribe();
+        toggle(false);
+        tell("This subscription expired. Enable alerts again.");
+      } else if (result?.sent)
+        tell((old) =>
+          old.startsWith("Test alert received")
+            ? old
+            : "Push service accepted the test. Waiting for device confirmation.",
+        );
+    } catch {
+      tell("Couldn't check the subscription. Re-enable alerts and try again.");
+    }
+  }
   async function change() {
     try {
       if (!("PushManager" in window) || !navigator.serviceWorker) throw Error();
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
-      if (sub) {
+      if (sub && on) {
         await send({ action: "unsubscribe", device: sub.toJSON() });
         await sub.unsubscribe();
         toggle(false);
@@ -56,6 +99,7 @@ export default function Device({
         }
         const data = await send({ action: "pushKey" });
         if (!data) return;
+        if (sub) await sub.unsubscribe();
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: data.key,
@@ -91,6 +135,11 @@ export default function Device({
             <Download size={16} />
             Install app
           </button>
+          {on && (
+            <button disabled={busy} onClick={test}>
+              Send test alert
+            </button>
+          )}
           {d.role !== "parent" && (
             <button className="btn-ghost" disabled={busy} onClick={change}>
               <Bell size={16} />

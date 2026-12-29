@@ -108,6 +108,26 @@ export async function POST(req: NextRequest) {
         db.webConfig ??= [generateVAPIDKeys()];
         return { key: db.webConfig[0].publicKey };
       }
+      if (b.action === "testPush" || b.action === "pushStatus") {
+        const device = subscription(b.device);
+        const registered = (u.devices || []).some(
+          (v: Row) =>
+            v.endpoint === device.endpoint &&
+            v.keys.p256dh === device.keys.p256dh &&
+            v.keys.auth === device.keys.auth,
+        );
+        if (b.action === "pushStatus") return { registered };
+        ensure(
+          registered && db.webConfig?.[0],
+          "Enable alerts on this device first.",
+        );
+        ensure(
+          !u.lastPushTest || Date.now() - u.lastPushTest > 30000,
+          "Wait 30 seconds between alert tests.",
+        );
+        u.lastPushTest = Date.now();
+        return { test: { device, keys: db.webConfig[0] } };
+      }
       if (b.action === "subscribe" || b.action === "unsubscribe") {
         const device = subscription(b.device);
         for (const account of db.users)
@@ -128,7 +148,30 @@ export async function POST(req: NextRequest) {
           : schoolView(db, u),
       };
     });
-    const { push, ...safe } = payload as Row;
+    const { push, test, ...safe } = payload as Row;
+    if (test) {
+      try {
+        await sendNotification(test.device, JSON.stringify({ test: true }), {
+          TTL: 60,
+          timeout: 7000,
+          vapidDetails: {
+            ...test.keys,
+            subject: "https://apexjee-maths.vercel.app",
+          },
+        });
+        return response({ sent: true });
+      } catch (err) {
+        if ([404, 410].includes(err.statusCode))
+          return response({ expired: true });
+        return response(
+          {
+            error:
+              "Push service did not accept this test. Check the connection and try again.",
+          },
+          502,
+        );
+      }
+    }
     if (push?.length) after(() => deliver(push));
     return response(safe);
   } catch (e) {

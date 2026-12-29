@@ -24,6 +24,7 @@ export function Nav({ page, role }: { page: string; role?: string }) {
     "Home",
     "Live classes",
     "Maths lab",
+    "PYQs",
     ...(role ? ["Learn"] : []),
     "Courses",
     "Library",
@@ -41,7 +42,7 @@ export function Nav({ page, role }: { page: string; role?: string }) {
   ];
   function link(x: string) {
     const path =
-      x === "Live classes"
+      x === "PYQs" ? "pyq" : x === "Live classes"
         ? "live"
         : x === "Maths lab"
           ? "classroom"

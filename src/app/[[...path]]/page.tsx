@@ -1,3 +1,4 @@
+import PastPapers from "@/components/learn/PastPapers";
 import Hub,{Invite} from "@/components/learn/Hub";
 import { Exam } from "@/components/Exam";
 import { Progress, Formulas } from "@/components/Progress";
@@ -32,6 +33,7 @@ const titles = {
   login: "Welcome back",
   practice: "Daily practice",
   tests: "Mock tests",
+  pyq: "JEE Maths question bank",
   revise: "Revision notebook",
   planner: "Study planner",
   resources: "Resources",
@@ -88,6 +90,7 @@ export default async function Page({
       "",
       "classroom",
       "courses",
+      "pyq",
       "books",
       "subscription",
       "login",
@@ -570,12 +573,13 @@ export default async function Page({
           </>
         );
       }
+      case "pyq":return <PastPapers owner={me?.id || "guest"} />;
       case "practice":
         return (
           <>
             {link("learn?tab=syllabus", "All chapters & daily sets")}<Practice start={count} chapter={s.chapter || ""} />
             <Formulas />
-            {link("tests/archive", "Previous-year questions")}
+            {link("pyq", "Previous-year questions")}
           </>
         );
       case "tests": {
@@ -589,7 +593,8 @@ export default async function Page({
           );
           return (
             <div className="stack">
-              <h2>JEE Advanced · Previous years</h2>
+              {link("pyq","Full Main & Advanced question bank")}
+              <h2>JEE Advanced · Timed sampler</h2>
               <p>
                 Adapted from the official English Paper 1. Difficulty ratings
                 are estimates. Each selected question adds four minutes.
@@ -730,9 +735,10 @@ export default async function Page({
                 <div className="card stack">
                   <h3>Previous years</h3>
                   <p>
-                    Browse official questions by year, chapter and difficulty.
+                    Work through Main and Advanced maths questions by chapter, year and shift.
                   </p>
-                  {link("tests/archive", "Choose questions")}
+                  {link("pyq", "Open question bank")}
+                  {link("tests/archive", "Timed Advanced sampler")}
                 </div>
               </div>
               {attempts

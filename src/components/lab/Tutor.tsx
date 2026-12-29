@@ -12,6 +12,7 @@ import {
 import { motion, useReducedMotion } from "framer-motion";
 import { exercise, relatedUnit, syllabus } from "@/lib/learn/topics";
 import { Lesson } from "@/lib/tutor";
+import Scan from "./Scan";
 import MathRenderer from "../MathRenderer";
 
 function Working() {
@@ -50,25 +51,6 @@ async function compress(file: File) {
   if (data.length > 3000000) throw Error();
   return data;
 }
-async function scan(data: string) {
-  const { createWorker, OEM } = await import("tesseract.js");
-  const base = location.origin + "/ocr/";
-  const worker = await createWorker("eng", OEM.LSTM_ONLY, {
-    workerPath: base + "worker.min.js",
-    corePath: base + "tesseract-core-lstm.wasm.js",
-    langPath: base,
-    workerBlobURL: false,
-  });
-  try {
-    const {
-      data: { text },
-    } = await worker.recognize(data);
-    return text.trim();
-  } finally {
-    await worker.terminate();
-  }
-}
-
 type Turn = { question: string; lesson: Lesson };
 export default function Tutor({
   signed,
@@ -81,6 +63,10 @@ export default function Tutor({
   onLesson: (l: Lesson | null) => void;
   doubt: boolean;
 }) {
+  const [review, preview] = useState<{
+    photo: string;
+    working: boolean;
+  } | null>(null);
   const [adultConfirmed, confirmAdult] = useState(false);
   const [turns, update] = useState<Turn[]>([]),
     [question, ask] = useState(""),
@@ -142,6 +128,7 @@ export default function Tutor({
     );
   }
   function reset() {
+    preview(null);
     window.speechSynthesis?.cancel();
     update([]);
     onLesson(null);
@@ -210,6 +197,7 @@ export default function Tutor({
     e.preventDefault();
     if (
       !signed ||
+      !!review ||
       (facultyAI && !adultConfirmed) ||
       busy ||
       loading ||
@@ -486,7 +474,24 @@ export default function Tutor({
         </>
       )}
       <form onSubmit={send}>
-        <fieldset disabled={busy || loading}>
+        {review && (
+          <Scan
+            photo={review.photo}
+            working={review.working}
+            limit={
+              review.working
+                ? 1600
+                : 2400 - question.length - (question ? 1 : 0)
+            }
+            accept={(v) => {
+              if (review.working) edit(v);
+              else ask((q) => (q + " " + v).trim());
+              preview(null);
+            }}
+            close={() => preview(null)}
+          />
+        )}
+        <fieldset disabled={busy || loading || !!review}>
           {signed && !facultyAI && (
             <div className="tutor-tools">
               <div className="row">
@@ -538,13 +543,11 @@ export default function Tutor({
                         if (!file) return;
                         load(true);
                         try {
-                          const text = await scan(await compress(file));
-                          edit(text.slice(0, 1600));
-                          warn(
-                            text
-                              ? "Review the scanned steps and correct transcription errors."
-                              : "Could not read the working. Type the steps instead.",
-                          );
+                          preview({
+                            photo: await compress(file),
+                            working: true,
+                          });
+                          warn("");
                         } catch {
                           warn("Choose a clear image under 16 MB.");
                         } finally {
@@ -625,17 +628,7 @@ export default function Tutor({
                         if (facultyAI) {
                           attach(data);
                         } else {
-                          const text = await scan(data);
-                          if (!text)
-                            warn(
-                              "I couldn’t read this photo. Try a clearer crop or type the problem.",
-                            );
-                          else {
-                            ask((q) => (q + " " + text).trim().slice(0, 2400));
-                            warn(
-                              "Check the scanned text, especially powers and signs, before asking.",
-                            );
-                          }
+                          preview({ photo: data, working: false });
                         }
                       } catch {
                         warn("Choose a readable photo under 16 MB.");

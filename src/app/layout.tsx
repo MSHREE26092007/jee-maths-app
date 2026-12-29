@@ -4,6 +4,7 @@ import "katex/dist/katex.min.css";
 import "./night.css";
 import "./studio.css";
 import "./learn.css";
+import "./pyq.css";
 export const metadata = {
   manifest: "/manifest.webmanifest",
   icons: { apple: "/apex-192.png" },

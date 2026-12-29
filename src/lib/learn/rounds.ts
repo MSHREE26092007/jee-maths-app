@@ -365,6 +365,7 @@ export function roundView(db: DB, u: Row, now = Date.now()) {
     standing: competing && {
       ...competing,
       count: board.length,
+      tied: board.filter((r) => r.score === competing.score).length,
       percentile: (100 * (board.length + 1 - competing.rank)) / board.length,
     },
     entered: mine.some((x) => x.week === week() && x.mode === "Weekly"),

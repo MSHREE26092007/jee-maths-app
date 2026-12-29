@@ -35,18 +35,37 @@ self.addEventListener("fetch", (e) => {
     );
   }
 });
-self.addEventListener("push", (e) =>
+self.addEventListener("push", (e) => {
+  let test = false;
+  try {
+    test = e.data?.json()?.test === true;
+  } catch {}
   e.waitUntil(
-    self.registration.showNotification("ApexJEE Maths", {
-      body: "A class or homework update is ready.",
-      icon: "/apex-192.png",
-      tag: "learning",
-    }),
-  ),
-);
+    (async () => {
+      await self.registration.showNotification("ApexJEE Maths", {
+        body: test
+          ? "Test alert received. Class and homework alerts are ready."
+          : "A class or homework update is ready.",
+        icon: "/apex-192.png",
+        tag: test ? "device-test" : "learning",
+        data: { test },
+      });
+      if (test)
+        for (const tab of await self.clients.matchAll({
+          type: "window",
+          includeUncontrolled: true,
+        }))
+          tab.postMessage("apex-test-received");
+    })(),
+  );
+});
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.openWindow("/learn"));
+  e.waitUntil(
+    self.clients.openWindow(
+      e.notification.data?.test ? "/learn?tab=offline" : "/learn",
+    ),
+  );
 });
 importScripts("/notes.js");
 self.addEventListener("sync", (e) => {
