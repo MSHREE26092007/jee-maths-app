@@ -216,6 +216,27 @@
   overflow-wrap: anywhere;
   font-weight: 400;
 }
+.pq-figure {
+  margin: 0;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  min-width: 0;
+}
+.pq-figure img {
+  margin: auto;
+  display: block;
+  max-width: 100%;
+  max-height: 440px;
+  cursor: zoom-in;
+}
+.pq-figure figcaption {
+  font-size: 14px;
+  padding: 8px 4px 0;
+  border-top: 1px solid var(--border);
+  color: #3e355c;
+}
 .pq-text img {
   height: auto;
   width: auto;

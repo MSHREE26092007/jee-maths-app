@@ -236,11 +236,24 @@ function Question({
                 {shown} of {item.steps.length}
               </small>
             </div>
-            {item.diagramNote && (
-              <small>
-                An illustration was unavailable in the solution. The written
-                method is shown below.
-              </small>
+            {item.figure && (
+              <figure className="pq-figure">
+                <a
+                  href={"/past-papers/fig/" + item.figure.id + ".webp"}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={"Enlarge diagram · " + item.figure.title}
+                >
+                  <img
+                    src={"/past-papers/fig/" + item.figure.id + ".webp"}
+                    alt={item.figure.title}
+                  />
+                </a>
+                <figcaption>
+                  <Maths text={item.figure.caption} />
+                  <small>Redrawn for study · Open image to enlarge</small>
+                </figcaption>
+              </figure>
             )}
             {item.steps.slice(0, shown).map((v, i) => (
               <div className="pq-step" key={i}>
@@ -249,7 +262,14 @@ function Question({
               </div>
             ))}
             {complete && item.answer && (
-              <strong>Answer · {keyText(item.answer)}</strong>
+              <>
+                <strong>Answer · {keyText(item.answer)}</strong>
+                <small>
+                  {item.keyMatched
+                    ? "Answer matches a second reference. The steps may still need review."
+                    : "Use the exam authority’s final key to confirm this answer."}
+                </small>
+              </>
             )}
             {!complete && (
               <button onClick={() => reveal(shown + 1)}>
@@ -261,12 +281,17 @@ function Question({
       </div>
       <div className="pq-source">
         <span>Ref. {id}</span>
-        {item.source !== 1 && (
+        {item.source !== 1 && item.source !== 3 && (
           <a href={source} target="_blank" rel="noreferrer">
             Check source ↗
           </a>
         )}
-        {item.source && (
+        {item.source === 3 && (
+          <a href="/past-papers/sources.txt" target="_blank" rel="noreferrer">
+            Transcription credits ↗
+          </a>
+        )}
+        {(item.source === 1 || item.source === 2) && (
           <a
             href={
               "https://huggingface.co/datasets/archit11/jee_math/viewer/default/train?search=" +
@@ -374,6 +399,8 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
       current = false;
     };
   }, [chapter, tries]);
+  const totals = papers.map(() => 0);
+  for (const [, , i] of entries) totals[i]++;
   const examOK = (p: Paper) => exam === "Both" || p.exam === exam;
   const years = [...new Set(papers.filter(examOK).map((p) => p.year))];
   const paperOK = (p: Paper) => examOK(p) && (!year || String(p.year) === year);
@@ -532,6 +559,9 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
                   paperOK(p) && (
                     <option value={i} key={i}>
                       {p.name}
+                      {totals[i] < p.expected
+                        ? " · " + totals[i] + "/" + p.expected
+                        : ""}
                     </option>
                   ),
               )}
@@ -685,12 +715,20 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
       <details className="pq-info">
         <summary>Coverage and sources</summary>
         <p>
-          These are archived transcriptions of JEE maths papers. Coverage varies
-          by year and some older shifts are incomplete. Topics can include
-          retired syllabus material. Worked steps and answers come from
-          community sources and can contain errors. Use the official paper and
-          final key for disputes.
+          Counts cover the maths sections of indexed papers, including
+          review-only questions and historical topics. Some diagrams have been
+          redrawn and are schematic. Reference checks compare final answers, not
+          every step of a derivation. For disputes, use the official paper and
+          final key.
         </p>
+        {papers.map((p, i) =>
+          paperOK(p) && totals[i] < p.expected ? (
+            <p key={p.key}>
+              <strong>{p.name}</strong> · {totals[i]} of {p.expected} questions
+              available
+            </p>
+          ) : null,
+        )}
         <div className="pq-years">
           {years.map((y) => (
             <span key={y}>
@@ -704,9 +742,14 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
           ))}
         </div>
         <p>
-          Sources include PYQ Studio, ExamSIDE and archit11/jee_math.{" "}
+          Sources include PYQ Studio, ExamSIDE, archit11/jee_math and Exam
+          Engineer.{" "}
           <a className="accent" href="/past-papers/sources.txt">
             Credits & terms ↗
+          </a>
+          {" · "}
+          <a className="accent" href="/past-papers/coverage.csv" download>
+            Paper counts and key checks (CSV)
           </a>
         </p>
       </details>

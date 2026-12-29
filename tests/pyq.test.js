@@ -9,7 +9,7 @@ const data = (name) =>
 test("Main and Advanced archive has unique references, chapters, solutions and usable answers", () => {
   const { entries, chapters, papers } = data("index");
   const buckets = chapters.map((_, i) => data(i));
-  expect(entries.length).toBeGreaterThanOrEqual(5724);
+  expect(entries.length).toBeGreaterThanOrEqual(5839);
   expect(new Set(entries.map(([i]) => i)).size).toBe(entries.length);
   expect(new Set(entries.map(([, c, , , k]) => c + "/" + k)).size).toBe(
     entries.length,
@@ -47,7 +47,12 @@ test("Every linked figure is local and every distinct expression parses", () => 
   const seen = new Set();
   for (const [i] of chapters.entries())
     for (const x of data(i))
-      for (const text of [x.stem, ...x.options, ...x.steps]) {
+      for (const text of [
+        x.stem,
+        ...x.options,
+        ...x.steps,
+        x.figure?.caption ?? "",
+      ]) {
         if (
           text.replace(/\$[^$]+\$/g, "").includes("$") ||
           /<img|<style|data:image/.test(text)
@@ -100,4 +105,62 @@ test("The weekly standing handles ties and excludes private results", () => {
     percentile: 75,
   });
   expect(roundView(db, users[4]).standing).toBeUndefined();
+});
+
+test("Paper counts, key status and all 92 redrawn solution figures are consistent", () => {
+  const { entries, papers, chapters } = data("index");
+  const buckets = chapters.map((_, i) => data(i));
+  const figures = new Set();
+  let matched = 0;
+  const counts = papers.map(() => 0);
+  const exams = { Main: 0, Advanced: 0 };
+  for (const [id, c, p, type, k] of entries) {
+    const x = buckets[c][k];
+    counts[p]++;
+    exams[papers[p].exam]++;
+    if (x.diagramNote || (x.keyMatched && !x.answer))
+      throw Error("Stale review metadata " + id);
+    if (x.keyMatched) matched++;
+    if (x.figure) {
+      const { id: key, title, caption } = x.figure;
+      expect(key).toMatch(/^[0-9a-f]{16}$/);
+      expect(title.trim().length).toBeGreaterThan(4);
+      expect(caption.trim()).toBeTruthy();
+      const bytes = fs.readFileSync(dir + "fig/" + key + ".webp");
+      expect(bytes.toString("ascii", 8, 12)).toBe("WEBP");
+      expect(
+        new Bun.CryptoHasher("sha256").update(bytes).digest("hex").slice(0, 16),
+      ).toBe(key);
+      figures.add(key);
+    }
+  }
+  expect(exams.Main).toBeGreaterThanOrEqual(5331);
+  expect(exams.Advanced).toBeGreaterThanOrEqual(508);
+  expect(figures.size).toBeGreaterThanOrEqual(92);
+  expect(matched).toBeGreaterThanOrEqual(5419);
+  const gaps = {};
+  for (const [i, paper] of papers.entries()) {
+    expect(counts[i]).toBeLessThanOrEqual(paper.expected);
+    if (counts[i] < paper.expected)
+      gaps[paper.key] = paper.expected - counts[i];
+  }
+  expect(gaps).toEqual({
+    "jee-main-2022-online-30th-june-morning-shift": 1,
+    "jee-main-2022-online-30th-july-evening-shift": 8,
+  });
+  const item = (id) => {
+    const [, c, , , k] = entries.find(([ref]) => ref === id);
+    return buckets[c][k];
+  };
+  expect(grade(item("jm20150411s1q89").answer, "D")).toBe(true);
+  expect(grade(item("FxrHLpBJBnUdwvlp1iuzC").answer, "C")).toBe(true);
+  expect(grade(item("m9gxgbx3").answer, "38")).toBe(false);
+  expect(grade(item("m9gxgbx3").answer, "-38")).toBe(true);
+  for (const id of [
+    "mnswhtxb",
+    "ml98p59h",
+    "9rwVQ5XrboppQiu5tE7k9k2k5gqvdkp",
+    "jm20220727s2q64",
+  ])
+    expect(item(id).answer).toBeNull();
 });

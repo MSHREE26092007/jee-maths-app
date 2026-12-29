@@ -7,6 +7,14 @@ https://github.com/shubhkantk463-dotcom/shubhkantk463-dotcom.github.io/tree/27b2
 • archit11/jee_math, supplemental Main questions and solutions.
 https://huggingface.co/datasets/archit11/jee_math/tree/bca742e68a140e5b8097777157a84bca91fc6c69
 
+• Exam Engineer public exam transcriptions and reference keys, used to locate 115 additional JEE Main questions and compare Main and Advanced answers. The additional worked solutions were written for ApexJEE. Adaptations include spacing, notation and restored coordinates. The July 22, 2021 supplemental item is grouped by matching the other questions in the shift, as the shift labels differ across sources.
+https://github.com/ayushman1-coder/exam-engineer/tree/85208025289d9ffd71298b86ca016c875e59ae73
+• 92 original ApexJEE solution diagrams replace inaccessible illustrations. They show the mathematical construction and can be schematic.
+
+Paper counts and answer checks are listed in /past-papers/coverage.csv. The expected maths count is 25 in JEE Main 2020 and 2025–2026, and 30 in other indexed Main years. For Advanced it follows the individual paper. Two partial 2022 Main shifts are labelled in the paper picker. Reaching a count does not prove every transcription is exact.
+
+Reference comparison uses paper and prompt matching, numerical values, ranges and answer options adjusted for order. A match concerns the answer only. Sources can share an upstream key. Items without a match can include newly worked questions, alternative accepted values or differences in notation or diagrams. The collection has no official certification.
+
 • propar2750, JEE Advanced 2017–2026, for cross-checking, shared question passages and one figure.
 https://huggingface.co/datasets/propar2750/jee-advanced
 The MIT terms below apply to the 2026 propar2750 transcriptions and annotations as well as to PYQ Studio with their respective attributions. JEE Advanced questions, figures and keys remain the work of the organising institutes.

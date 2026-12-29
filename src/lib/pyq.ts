@@ -4,7 +4,8 @@ export type Item = {
   options: string[];
   steps: string[];
   answer: string[] | number[] | { min: number; max: number } | null;
-  diagramNote?: boolean;
+  figure?: { id: string; title: string; caption: string };
+  keyMatched?: boolean;
   source?: number;
 };
 export type Entry = [
@@ -20,6 +21,7 @@ export type Paper = {
   name: string;
   exam: "Main" | "Advanced";
   year: number;
+  expected: number;
 };
 export type Index = { papers: Paper[]; chapters: string[]; entries: Entry[] };
 export function keyText(a: Item["answer"]) {
