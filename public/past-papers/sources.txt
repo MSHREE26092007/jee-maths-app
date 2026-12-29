@@ -11,9 +11,18 @@ https://huggingface.co/datasets/archit11/jee_math/tree/bca742e68a140e5b809777715
 https://github.com/ayushman1-coder/exam-engineer/tree/85208025289d9ffd71298b86ca016c875e59ae73
 • 92 original ApexJEE solution diagrams replace inaccessible illustrations. They show the mathematical construction and can be schematic.
 
-Paper counts and answer checks are listed in /past-papers/coverage.csv. The expected maths count is 25 in JEE Main 2020 and 2025–2026, and 30 in other indexed Main years. For Advanced it follows the individual paper. Two partial 2022 Main shifts are labelled in the paper picker. Reaching a count does not prove every transcription is exact.
+NTA JEE Main 2022 Paper 1 provisional final keys
+30 June, morning shift · session 1, page 13
+https://cdnbbsr.s3waas.gov.in/s3f8e59f4b2fe7c5705bf878bbd494ccdf/uploads/2022/07/2022070665.pdf
+30 July, evening shift · session 2, page 11
+https://cdnbbsr.s3waas.gov.in/s3f8e59f4b2fe7c5705bf878bbd494ccdf/uploads/2022/08/2022080776.pdf
+The June maths numerical section, IDs 101581–101590, contains two answers of 4. Only one corresponding question is available. The nine available June numerical answers match a subset of the key, including multiplicity. In July all ten numerical values agree, but eight multiple-choice prompts remain unavailable. The keys have no question text. No IDs were inferred from option order.
 
-Reference comparison uses paper and prompt matching, numerical values, ranges and answer options adjusted for order. A match concerns the answer only. Sources can share an upstream key. Items without a match can include newly worked questions, alternative accepted values or differences in notation or diagrams. The collection has no official certification.
+Paper counts are in /past-papers/coverage.csv and the 420 reviewed question links are in /past-papers/review.csv. The expected count is 25 in JEE Main 2020 and 2025–2026, and 30 in other indexed Main years. Advanced counts follow the individual papers. Counts cannot establish transcription accuracy.
+
+References were compared by exam, prompt, numerical answer or option content, accounting for differences in notation, option order and linked passages. Three items use alternate transcription data for an odd-power index, a truncated normal vector and a missing 1/69 die-roll option. Their solutions note the changes. The 114 newly worked scored items have their own derivations. The 68 recalculated items have separate answer checks. Thirty original disputes and eight newly identified ambiguities have individual explanations and are excluded from scoring.
+
+The arithmetic checker validates supported numeric expressions. It cannot prove every expression, case split, domain or derivation. Sources may share a key and the archive has no official certification.
 
 • propar2750, JEE Advanced 2017–2026, for cross-checking, shared question passages and one figure.
 https://huggingface.co/datasets/propar2750/jee-advanced

@@ -24,6 +24,10 @@ type History = Record<
   string,
   { saved?: boolean; result?: "correct" | "retry" | "read" }
 >;
+const officialKeys = {
+  june: "https://cdnbbsr.s3waas.gov.in/s3f8e59f4b2fe7c5705bf878bbd494ccdf/uploads/2022/07/2022070665.pdf",
+  july: "https://cdnbbsr.s3waas.gov.in/s3f8e59f4b2fe7c5705bf878bbd494ccdf/uploads/2022/08/2022080776.pdf",
+};
 const labels = {
   multi: "One or more correct",
   numeric: "Numerical answer",
@@ -177,9 +181,9 @@ function Question({
         )
       )}
       {type === "review" && (
-        <p>
-          This item was dropped, disputed or has no reliable key. Study the
-          reasoning without a score.
+        <p className="pq-review">
+          This question does not count toward your score. Open the solution to
+          see why.
         </p>
       )}
       <div className="pq-actions">
@@ -236,6 +240,12 @@ function Question({
                 {shown} of {item.steps.length}
               </small>
             </div>
+            {item.decision && (
+              <div className="pq-decision">
+                <strong>{item.decision}</strong>
+                <small>Review only · Original wording or key disputed</small>
+              </div>
+            )}
             {item.figure && (
               <figure className="pq-figure">
                 <a
@@ -264,11 +274,27 @@ function Question({
             {complete && item.answer && (
               <>
                 <strong>Answer · {keyText(item.answer)}</strong>
-                <small>
-                  {item.keyMatched
-                    ? "Answer matches a second reference. The steps may still need review."
-                    : "Use the exam authority’s final key to confirm this answer."}
-                </small>
+                {item.check ? (
+                  <div className="pq-check">
+                    <strong>Answer check</strong>
+                    <Maths text={item.check} />
+                    {item.nta && (
+                      <a
+                        href={officialKeys[item.nta]}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        NTA shift key (PDF) ↗
+                      </a>
+                    )}
+                  </div>
+                ) : (
+                  <small>
+                    {item.keyMatched
+                      ? "The final answer matches a second reference."
+                      : "ApexJEE worked answer. See the derivation above."}
+                  </small>
+                )}
               </>
             )}
             {!complete && (
@@ -378,7 +404,7 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
       choose("");
       shift("");
       query("");
-      filter("All");
+      filter(!e && params.get("status") === "review" ? "Review only" : "All");
     }
     restore();
     window.addEventListener("popstate", restore);
@@ -412,9 +438,11 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
         list === "All" ||
         (list === "Saved"
           ? history[i]?.saved
-          : list === "Retry"
-            ? history[i]?.result === "retry"
-            : !history[i]?.result)) &&
+          : list === "Review only"
+            ? t === "review"
+            : list === "Retry"
+              ? history[i]?.result === "retry"
+              : !history[i]?.result)) &&
       (!search.trim() ||
         (chapters[c] + " " + topic + " " + i)
           .toLowerCase()
@@ -430,7 +458,9 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
     ),
     current = rows[pos];
   const item = chunk?.c === chapter && current && chunk.data[current[4]];
-  const done = entries.filter(([k]) => history[k]?.result === "correct").length;
+  const done = entries.filter(
+    ([k, , , type]) => type !== "review" && history[k]?.result === "correct",
+  ).length;
   function change(c = -1, e?: Entry, push = false) {
     open(c);
     go(e?.[0] || "");
@@ -576,7 +606,7 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
                 change(chapter);
               }}
             >
-              {["All", "Unseen", "Saved", "Retry"].map((l) => (
+              {["All", "Unseen", "Saved", "Retry", "Review only"].map((l) => (
                 <option key={l}>{l}</option>
               ))}
             </select>
@@ -719,13 +749,25 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
           review-only questions and historical topics. Some diagrams have been
           redrawn and are schematic. Reference checks compare final answers, not
           every step of a derivation. For disputes, use the official paper and
-          final key.
+          final key. Choose “Review only” under Progress to see questions
+          excluded from scoring and the reason for each decision.
         </p>
         {papers.map((p, i) =>
           paperOK(p) && totals[i] < p.expected ? (
             <p key={p.key}>
               <strong>{p.name}</strong> · {totals[i]} of {p.expected} questions
-              available
+              available.{" "}
+              {p.key.includes("june")
+                ? "One numerical question is missing."
+                : "Eight multiple-choice questions are missing."}{" "}
+              <a
+                className="accent"
+                target="_blank"
+                rel="noreferrer"
+                href={officialKeys[p.key.includes("june") ? "june" : "july"]}
+              >
+                NTA shift key (PDF) ↗
+              </a>
             </p>
           ) : null,
         )}
@@ -750,6 +792,10 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
           {" · "}
           <a className="accent" href="/past-papers/coverage.csv" download>
             Paper counts and key checks (CSV)
+          </a>
+          {" · "}
+          <a className="accent" href="/past-papers/review.csv" download>
+            Question review (CSV)
           </a>
         </p>
       </details>

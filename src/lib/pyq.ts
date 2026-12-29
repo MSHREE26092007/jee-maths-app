@@ -6,6 +6,10 @@ export type Item = {
   answer: string[] | number[] | { min: number; max: number } | null;
   figure?: { id: string; title: string; caption: string };
   keyMatched?: boolean;
+  check?: string;
+  decision?: string;
+  derived?: boolean;
+  nta?: "june" | "july";
   source?: number;
 };
 export type Entry = [
