@@ -18,6 +18,12 @@ Run `node scripts/check-pyq.mjs` to parse every worked step and compare supporte
 
 The metadata in public/past-papers/index.json indexes each question by stable source ID, chapter index, paper index, response type, offset into the numbered chapter file and topic. Each chapter contains the question, options, ordered solution blocks and accepted answers. Numeric keys use a list or an inclusive range. Missing keys are unscored. Plain text and TeX are rendered without importing upstream HTML. Diagrams reference local WebP files. Run bun test tests/pyq.test.js for cross-file, answer and formula validation. These checks cannot establish that a derivation is mathematically valid.
 
+### Public question bank on Supabase
+
+Only the public /pyq archive goes to Supabase. Keep DATABASE_URL and POSTGRES_URL pointed at Neon. Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY on the Next.js server. No service role key is needed. The API reads ordered chapters and the index with a publishable key, without forwarding student cookies, tokens or search terms. Diagrams and reports remain static. The site uses the bundled JSON when the settings are absent, a request fails or the result differs from the archive at build time.
+
+For a new database, apply the migration in supabase/migrations, then run `node scripts/seed-question-bank.mjs | psql -X -v ON_ERROR_STOP=1 "$SUPABASE_DB_URL"` with a privileged connection to the empty Supabase bank. This one-time seed only inserts public data and aborts on conflicts. Keep that connection out of the app. For content updates, update both the bundled archive and Supabase together, then rebuild. Verify that /api/question-bank/index and /api/question-bank/0 return HTTP 200 and an X-ApexJEE-Source header of supabase. A 204 tells the browser to use the bundled files.
+
 ## Learning centre
 
 Student scans run on the device. Review the photo, rotate and rescan if needed, then correct the text before accepting it. Poor handwriting, fractions and superscripts can still be misread.

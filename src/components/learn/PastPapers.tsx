@@ -54,8 +54,17 @@ function Maths({ text }: { text: string }) {
     </div>
   );
 }
-async function read<T>(url: string): Promise<T> {
-  const r = await fetch(url);
+async function read<T>(part: string | number): Promise<T> {
+  try {
+    const result = await fetch("/api/question-bank/" + part, {
+      credentials: "omit",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (result.status === 200) return await result.json();
+  } catch {
+    // The public archive also works during an API or database outage.
+  }
+  const r = await fetch("/past-papers/" + part + ".json");
   if (!r.ok) throw Error();
   return r.json();
 }
@@ -348,7 +357,7 @@ export default function PastPapers({ owner }: { owner: string }) {
   const [index, set] = useState<Index | null>(null),
     [failure, fail] = useState(false);
   useEffect(() => {
-    read<Index>("/past-papers/index.json")
+    read<Index>("index")
       .then(set)
       .catch(() => fail(true));
   }, []);
@@ -414,7 +423,7 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
     if (chapter < 0) return;
     let current = true;
     fail(false);
-    read<Item[]>("/past-papers/" + chapter + ".json")
+    read<Item[]>(chapter)
       .then((data) => {
         if (current) load({ c: chapter, data });
       })
