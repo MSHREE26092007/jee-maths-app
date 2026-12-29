@@ -1,11 +1,7 @@
 import { NextRequest } from "next/server";
 import { pageSession, user, mutateDb } from "@/lib/db";
-import {
-  usingAgentMail,
-  senderPending,
-  verifySender,
-  resendSenderCode,
-} from "@/lib/account-mail";
+import { usingAgentMail, resendSenderCode } from "@/lib/account-mail";
+import { senderState, verifySender } from "@/lib/account-sender";
 
 function reply(
   status: number,
@@ -25,7 +21,7 @@ async function owner() {
 export async function GET() {
   if (!(await owner())) return reply(403, { error: "Owner access required." });
   try {
-    return reply(200, { pending: await senderPending() });
+    return reply(200, { pending: (await senderState()).pending });
   } catch {
     return reply(503, {
       error: "Unable to check AgentMail. Try again shortly.",
@@ -56,7 +52,8 @@ export async function POST(req: NextRequest) {
   )
     return reply(400, { error: "Enter the six digits from AgentMail." });
   try {
-    if (!(await senderPending())) return reply(200, { pending: false });
+    const state = await senderState();
+    if (!state.pending) return reply(200, { pending: false });
     if (resend) {
       const permitted = await mutateDb((db) => {
         const current = user(db, req.cookies.get("session")?.value);
@@ -74,7 +71,8 @@ export async function POST(req: NextRequest) {
       await resendSenderCode(me.email);
       return reply(200, { pending: true, sent: true });
     }
-    if (await verifySender(b.code)) return reply(200, { pending: false });
+    if (await verifySender(b.code, state.organizationId))
+      return reply(200, { pending: false });
   } catch {
     if (resend)
       return reply(503, {

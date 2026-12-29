@@ -19,7 +19,11 @@ let verified = false;
 global.fetch = async (url, options) => {
   if (!String(url.url || url).startsWith("https://api.agentmail.to/")) return realFetch(url,options);
   const path=new URL(url.url || url).pathname;
-  if (path==="/v0/organizations") return Response.json({ authentication_type:"agent",agent_verified:verified });
+  if (path==="/v0/organizations") return Response.json({
+    organization_id: require("fs").existsSync("switched") ? "other" : "test-org",
+    authentication_type:"agent"
+  });
+  if (path.endsWith("/messages/test")) return Response.json({labels:["sent","delivered"]});
   const body=JSON.parse(options?.body || await url.text());
   if(path==="/v0/agent/verify"){
     verified=body.otp_code==="135789";
@@ -31,6 +35,9 @@ global.fetch = async (url, options) => {
   }
   if(!verified && body.to[0]!=="owner@example.test") throw Error("Sender unverified");
   if (!body.to[0].endsWith("@example.test")) throw Error("Unexpected recipient");
+  if (body.to[0]==="owner@example.test" &&
+      !body.html?.includes('href="https://apexjee-maths.vercel.app/recover?code=1#setup=' + body.text.match(/#setup=([A-Za-z0-9_-]{43})/)[1] + '"'))
+    throw Error("Missing owner action link");
   require("fs").writeFileSync("delivery.json",JSON.stringify({to:body.to[0],code:body.text.match(/code is ([0-9]{8})/)[1],setup:body.text.match(/#setup=([A-Za-z0-9_-]{43})/)?.[1]}),{mode:0o600});
   return Response.json({message_id:"test"});
 }
@@ -80,7 +87,13 @@ global.fetch = async (url, options) => {
             assert not p.request.post("/api/study",data=dict(action="enroll",name="QA",email="qa@example.test",password=old)).ok
             assert p.request.get("/api/account/sender").status == 403
             assert p.request.post("/api/account",data=dict(action="request",kind="signup",email="qa@example.test")).status == 503
-            assert p.request.post("/api/account", data=dict(action="request", kind="recover", email="owner@example.test")).ok
+            p.goto("/recover")
+            p.fill("[name=email]", "nobody@example.test")
+            p.get_by_role("button",name="Send code",exact=True).click()
+            expect(p.get_by_text("Student recovery is paused")).to_be_visible()
+            assert not (cwd / "delivery.json").exists()
+            owner_request=p.request.post("/api/account", data=dict(action="request", kind="recover", email="owner@example.test"))
+            assert owner_request.ok and owner_request.json()==dict(ok=True, ownerOnly=True)
             setup = delivery("owner@example.test", "setup")
             p.goto("/recover?code=1#setup="+setup)
             save = p.get_by_role("button", name="Save password and sign in")
@@ -97,9 +110,19 @@ global.fetch = async (url, options) => {
             print("Owner setup, verification and admin login passed")
             p.get_by_role("button", name="Request a sender code").click()
             expect(p.get_by_text("Check the owner inbox.",exact=False)).to_be_visible()
+            p.fill("[name=senderCode]", "135788")
+            p.get_by_role("button",name="Enable student emails").click()
+            expect(p.get_by_text("AgentMail couldn’t confirm", exact=False)).to_be_visible()
+            assert p.request.get("/api/account/sender").json()["pending"]
             p.fill("[name=senderCode]", "135789")
             p.get_by_role("button",name="Enable student emails").click()
             expect(p.get_by_text("AgentMail is active", exact=False)).to_be_visible()
+            assert not p.request.get("/api/account/sender").json()["pending"]
+            (cwd/"switched").touch()
+            assert p.request.get("/api/account/sender").json()["pending"]
+            (cwd/"switched").unlink()
+            assert not p.request.get("/api/account/sender").json()["pending"]
+            print("Sender confirmation persists only for the verified organization")
             print("Owner-only confirmation and delivery activation passed")
             p = browser.new_page(base_url=root,viewport={"width":390,"height":844})
             p.goto("/enroll")

@@ -14,17 +14,22 @@ export async function sendCode(
   setup?: string,
 ) {
   const recovery = kind === "recover";
-  const subject = recovery
-    ? "Set your ApexJEE password"
-    : "Verify your ApexJEE email";
+  const subject = setup
+    ? "Activate your ApexJEE owner account"
+    : recovery
+      ? "Set your ApexJEE password"
+      : "Verify your ApexJEE email";
+  const setupUrl = setup
+    ? "https://apexjee-maths.vercel.app/recover?code=1#setup=" + setup
+    : "";
   const text = setup
     ? [
-        "Open this private link within 10 minutes to choose your password and sign in to your ApexJEE owner dashboard.",
-        "https://apexjee-maths.vercel.app/recover?code=1#setup=" + setup,
-        "If the dashboard asks you to enable student emails, use the separate six-digit code sent by AgentMail.",
+        "Open this private link within 30 minutes to choose your password and sign in to your ApexJEE owner dashboard.",
+        setupUrl,
+        "Choose Save password and sign in. Under Enable student emails, enter the six-digit code from the separate AgentMail email. Check spam or use the AgentMail Console link on your dashboard if you cannot find it.",
         "If the link does not open, your backup ApexJEE code is " +
           code +
-          ". Enter it at https://apexjee-maths.vercel.app/recover?code=1 within the same 10 minutes.",
+          ". This backup code expires in 10 minutes. Enter it at https://apexjee-maths.vercel.app/recover?code=1",
         "Never share this link or either code. If you did not request setup, ignore this email.",
       ].join("\n\n")
     : [
@@ -41,6 +46,16 @@ export async function sendCode(
     ACCOUNT_EMAIL_FROM,
   } = process.env;
   const useInbox = key && inbox;
+  // Both substitutions are generated here on the server (base64url and digits).
+  const html = setup
+    ? `<div style="font:16px/1.55 Arial,sans-serif;max-width:520px;color:#14213d">
+    <h2>Activate your ApexJEE owner account</h2>
+    <p>Choose your password, then select <b>Save password and sign in</b>. This private link works once and expires in 30 minutes.</p>
+    <p><a href="${setupUrl}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#144b41;color:#fff;text-decoration:none">Set up my owner account</a></p>
+    <p>Under <b>Enable student emails</b>, enter the six-digit code from the separate AgentMail email. If it is missing, check spam or use the AgentMail Console link on your dashboard.</p>
+    <hr><p>If the button fails, enter your email and backup code <b>${code}</b> on the <a href="https://apexjee-maths.vercel.app/recover?code=1">password setup page</a> within 10 minutes.</p>
+    <p>Keep this email private. If you did not request setup, ignore it.</p></div>`
+    : undefined;
   if (!mailConfigured()) throw new Error("Email unavailable");
   const response = await fetch(
     useInbox
@@ -60,12 +75,38 @@ export async function sendCode(
         to: [email],
         subject,
         text,
+        html,
         ...(useInbox ? {} : { from: ACCOUNT_EMAIL_FROM }),
       }),
     },
   );
   if (!response.ok)
     throw new Error("Delivery failed (" + response.status + ")");
+  if (useInbox && setup) {
+    // A status lookup must never invalidate an accepted setup email.
+    console.info("Owner setup email accepted by provider");
+    try {
+      const { message_id } = await response.json();
+      if (typeof message_id !== "string" || !message_id) return;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      const { labels } = await agentRequest(
+        "inboxes/" +
+          encodeURIComponent(inbox) +
+          "/messages/" +
+          encodeURIComponent(message_id),
+      );
+      const status = [
+        "bounced",
+        "rejected",
+        "failed",
+        "delivered",
+        "sent",
+      ].find((value) => Array.isArray(labels) && labels.includes(value));
+      if (status) console.info("Owner setup delivery status " + status);
+    } catch {
+      console.info("Owner setup delivery status unavailable");
+    }
+  }
 }
 
 export function usingAgentMail() {
@@ -76,7 +117,10 @@ export function usingAgentMail() {
 
 // Only the provider's organization verification API receives the sender code.
 // Never persist the code, echo it in a response or include provider bodies in logs.
-async function agentRequest(path: string, body?: Record<string, string>) {
+export async function agentRequest(
+  path: string,
+  body?: Record<string, string>,
+) {
   if (!usingAgentMail()) throw new Error("No sender configured");
   const result = await fetch("https://api.agentmail.to/v0/" + path, {
     headers: {
@@ -91,24 +135,6 @@ async function agentRequest(path: string, body?: Record<string, string>) {
   });
   if (!result.ok) throw new Error("Sender operation unavailable");
   return result.status === 204 ? {} : result.json();
-}
-
-// The API key is fixed for each Vercel deployment. Only cache a successful
-// check so the owner's confirmation takes effect across instances immediately.
-let confirmed = false;
-export async function senderPending() {
-  if (!usingAgentMail() || confirmed) return false;
-  const org = await agentRequest("organizations");
-  if (org.authentication_type === "agent" && org.agent_verified !== true)
-    return true;
-  confirmed = true;
-  return false;
-}
-
-export async function verifySender(code: string) {
-  const data = await agentRequest("agent/verify", { otp_code: code });
-  confirmed = data.verified === true;
-  return confirmed;
 }
 
 export async function resendSenderCode(email: string) {

@@ -7,7 +7,8 @@ import {
   address,
   purpose,
 } from "@/lib/account-codes";
-import { mailConfigured, sendCode, senderPending } from "@/lib/account-mail";
+import { mailConfigured, sendCode } from "@/lib/account-mail";
+import { senderState } from "@/lib/account-sender";
 
 function reply(error?: string, status = 400) {
   return Response.json(error ? { error } : { ok: true }, {
@@ -70,7 +71,8 @@ export async function POST(req: NextRequest) {
       );
     // Unverified AgentMail senders can only deliver to the owner.
     // Recovery always returns a generic response for unknown addresses.
-    if (kind !== "recover" && (await senderPending()))
+    const { pending } = await senderState();
+    if (kind !== "recover" && pending)
       return reply(
         "Student email is awaiting the school owner’s confirmation. Please try again later.",
         503,
@@ -82,7 +84,7 @@ export async function POST(req: NextRequest) {
     const result = await mutateDb((db) => {
       if (kind !== "recover" && user(db, req.cookies.get("session")?.value))
         return "signed-in";
-      return issueCode(db, email, kind, ip, b.token);
+      return issueCode(db, email, kind, ip, b.token, Date.now(), pending);
     });
     if (result === "signed-in")
       return reply("Sign out before creating a new account.");
@@ -91,8 +93,6 @@ export async function POST(req: NextRequest) {
       after(async () => {
         try {
           await sendCode(email, result.code, kind, result.setup);
-          if (result.setup)
-            console.info("Owner setup email accepted by provider");
         } catch {
           console.warn("Account email delivery failed");
           await mutateDb((db) => {
@@ -100,6 +100,13 @@ export async function POST(req: NextRequest) {
           });
         }
       });
+    if (pending)
+      return Response.json(
+        { ok: true, ownerOnly: true },
+        {
+          headers: { "Cache-Control": "private, no-store" },
+        },
+      );
     return reply();
   } catch {
     return reply("Unable to process your request. Please try again.", 503);

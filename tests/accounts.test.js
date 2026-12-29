@@ -72,7 +72,10 @@ test("one-time setup signs in only the matching unverified owner and invalidates
     finishOwnerSetup(db, { ...data, setup: "x".repeat(43) }, 2),
   ).toBeNull();
   expect(finishOwnerSetup(db, { ...data, password: "short" }, 2)).toBeNull();
-  expect(finishOwnerSetup(db, data, 600001)).toBeNull();
+  expect(finishOwnerSetup(db, data, 1800001)).toBeNull();
+  expect(finishCode(db, { ...data, code }, 600001)).toBeTruthy();
+  const later = structuredClone(db);
+  expect(finishOwnerSetup(later, data, 1799999)).toBeTruthy();
   owner.role = "student";
   expect(finishOwnerSetup(db, data, 2)).toBeNull();
   owner.role = "admin";
@@ -89,6 +92,14 @@ test("one-time setup signs in only the matching unverified owner and invalidates
   expect(
     issueCode(db, email, "recover", "local", undefined, 60002).setup,
   ).toBeUndefined();
+});
+test("a restricted sender cannot issue a recovery code for a student", () => {
+  const db = example();
+  db.users.push({ id: "student", email, role: "student", verifiedAt: 1 });
+  expect(
+    issueCode(db, email, "recover", "local", undefined, 10, true),
+  ).toBeNull();
+  expect(db.mailCodes).toHaveLength(0);
 });
 test("student recovery has no owner link and the backup code consumes an owner link", () => {
   const db = example();

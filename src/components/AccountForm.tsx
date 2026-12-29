@@ -17,6 +17,7 @@ export default function AccountForm({
   const [busy, working] = useState(false);
   const [error, warn] = useState("");
   const [sent, setSent] = useState(false);
+  const [ownerOnly, setOwnerOnly] = useState(false);
   const recover = kind === "recover";
   const setup = useRef("");
   const [firstLogin, setFirstLogin] = useState(false);
@@ -75,6 +76,7 @@ export default function AccountForm({
       } else if (request) {
         step(true);
         setSent(true);
+        setOwnerOnly(response.ownerOnly === true);
       } else location.replace("/login?verified=1");
     } catch {
       warn("Unable to connect. Please try again.");
@@ -93,34 +95,39 @@ export default function AccountForm({
     >
       {firstLogin ? (
         <div>
-          <small>OWNER SETUP</small>
+          <small>OWNER SETUP · STEP 1 OF 2</small>
           <h2>Choose your password</h2>
           <p>
-            Saving your password verifies your email and opens your owner
-            dashboard. You can enable student emails there.
+            Save your password to verify your email and open your dashboard.
+            Then enter the six-digit code from AgentMail to enable student
+            emails.
           </p>
         </div>
       ) : (
         <div>
           <small>{confirm ? "STEP 2 OF 2" : "STEP 1 OF 2"}</small>
           <h2>
-            {confirm
-              ? "Check your email"
-              : recover
-                ? "Recover your account"
-                : "Verify your email"}
+            {ownerOnly
+              ? "Student recovery is paused"
+              : confirm
+                ? "Check your email"
+                : recover
+                  ? "Recover your account"
+                  : "Verify your email"}
           </h2>
           <p>
-            {confirm
-              ? (sent
-                  ? "If your address is eligible, look for an ApexJEE email. "
-                  : "") +
-                "Enter the 8-digit code within 10 minutes. Never share it with anyone."
-              : recover
-                ? "Use the email on your account to set or reset your password."
-                : kind === "invite"
-                  ? "Use the email on your invitation to join your batch."
-                  : "We’ll send a code before creating your student account."}
+            {ownerOnly
+              ? "Only the platform owner can receive email until AgentMail is confirmed. Students should try again later. Owners can use the link or the eight-digit backup code in their ApexJEE email."
+              : confirm
+                ? (sent
+                    ? "If your address is eligible, look for an ApexJEE email. "
+                    : "") +
+                  "Enter the 8-digit code within 10 minutes. Never share it with anyone."
+                : recover
+                  ? "Use the email on your account to set or reset your password."
+                  : kind === "invite"
+                    ? "Use the email on your invitation to join your batch."
+                    : "We’ll send a code before creating your student account."}
           </p>
         </div>
       )}

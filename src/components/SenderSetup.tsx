@@ -27,8 +27,10 @@ export default function SenderSetup() {
       setPending(result.pending);
       if (result.sent)
         tell(
-          "Check the owner inbox. AgentMail may keep the original code valid for 24 hours.",
+          "Check the owner inbox. If the original code is less than 24 hours old, AgentMail may keep that code without sending a new message.",
         );
+      else if (!body && result.pending)
+        tell("Waiting for AgentMail confirmation.");
     } catch {
       tell("Unable to reach AgentMail. Please try again.");
     } finally {
@@ -45,7 +47,16 @@ export default function SenderSetup() {
       </p>
     );
   if (pending === null)
-    return <p role="status">{message || "Checking email delivery…"}</p>;
+    return (
+      <div className="stack">
+        <p role="status">{message || "Checking email delivery…"}</p>
+        {message && (
+          <button type="button" disabled={busy} onClick={() => check()}>
+            Check again
+          </button>
+        )}
+      </div>
+    );
   return (
     <form
       method="post"
@@ -58,12 +69,12 @@ export default function SenderSetup() {
         void check({ action: "verify", code });
       }}
     >
-      <small>ONE-TIME SETUP</small>
+      <small>OWNER VERIFIED · STEP 2 OF 2</small>
       <h2>Enable student emails</h2>
       <p>
-        AgentMail currently sends only to the owner. Enter the six-digit code
-        AgentMail emailed you for the ApexJEE sender. This code is valid for 24
-        hours.
+        Look for a separate message from AgentMail in your owner inbox or spam.
+        Its six-digit code is valid for 24 hours. The ApexJEE password email
+        contains a different code.
       </p>
       <label>
         AgentMail sender code
@@ -86,6 +97,26 @@ export default function SenderSetup() {
         onClick={() => check({ action: "resend" })}
       >
         Request a sender code
+      </button>
+      <p>
+        Missing the code? Sign up at the{" "}
+        <a
+          className="accent"
+          href="https://console.agentmail.to/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          AgentMail Console
+        </a>{" "}
+        using your owner email, complete verification, then check again here.
+      </p>
+      <button
+        className="btn-ghost"
+        type="button"
+        disabled={busy}
+        onClick={() => check()}
+      >
+        Check again
       </button>
     </form>
   );

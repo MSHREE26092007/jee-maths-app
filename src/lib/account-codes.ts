@@ -39,6 +39,7 @@ export function issueCode(
   ip: string,
   token?: string,
   now = Date.now(),
+  ownerOnly = false,
 ) {
   const key = digest(ip);
   const log = (db.mailLog || []).filter((x) => now - x.at < 60 * minute);
@@ -55,7 +56,7 @@ export function issueCode(
   const account = db.users.find((x) => x.email === email);
   const eligible =
     kind === "recover"
-      ? !!account
+      ? !!account && (!ownerOnly || account.role === "admin")
       : !account && (kind !== "invite" || invitation(db, email, token, now));
   const code = String(randomInt(10000000, 100000000));
   const proof = hash(code);
@@ -75,7 +76,8 @@ export function issueCode(
     setupDigest: setup ? digest(setup) : undefined,
     account: account?.id,
     tries: 0,
-    expires: now + 10 * minute,
+    expires: now + (setup ? 30 : 10) * minute,
+    codeExpires: now + 10 * minute,
     invite: kind === "invite" ? digest(token) : undefined,
   });
   return { id, code, setup };
@@ -138,7 +140,7 @@ export function finishCode(db: DB, b: Row, now = Date.now()) {
   const failure = "Invalid or expired code. Request a new code if needed.";
   if (
     !challenge ||
-    challenge.expires <= now ||
+    (challenge.codeExpires ?? challenge.expires) <= now ||
     challenge.tries >= 5 ||
     typeof b.code !== "string" ||
     !/^\d{8}$/.test(b.code)
