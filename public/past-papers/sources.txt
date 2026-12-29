@@ -7,6 +7,10 @@ https://github.com/shubhkantk463-dotcom/shubhkantk463-dotcom.github.io/tree/27b2
 • archit11/jee_math, supplemental Main questions and solutions.
 https://huggingface.co/datasets/archit11/jee_math/tree/bca742e68a140e5b8097777157a84bca91fc6c69
 
+• propar2750, JEE Advanced 2017–2026, for cross-checking, shared question passages and one figure.
+https://huggingface.co/datasets/propar2750/jee-advanced
+The MIT terms below apply to the 2026 propar2750 transcriptions and annotations as well as to PYQ Studio with their respective attributions. JEE Advanced questions, figures and keys remain the work of the organising institutes.
+
 Adaptations include chapter organisation, formula corrections against the linked sources, reformatting, diagram conversion, worked derivations and answer handling. Original exam material and third-party content remain the property of their respective owners. For definitive wording and scoring see https://jeemain.nta.nic.in/ and https://jeeadv.ac.in/archive.html.
 
 PYQ Studio license follows.
