@@ -3,7 +3,7 @@ import fs from "node:fs";
 import katex from "katex";
 import { grade, keyText } from "../src/lib/pyq";
 import { roundView, week } from "../src/lib/learn/rounds";
-const dir = "public/pyq/";
+const dir = "public/past-papers/";
 const data = (name) =>
   JSON.parse(fs.readFileSync(dir + name + ".json", "utf8"));
 test("Main and Advanced archive has unique references, chapters, solutions and usable answers", () => {

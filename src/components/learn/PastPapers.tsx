@@ -41,7 +41,7 @@ function Maths({ text }: { text: string }) {
               key={k}
               alt="Mathematics diagram"
               loading="lazy"
-              src={"/pyq/fig/" + v.slice(2, -2) + ".webp"}
+              src={"/past-papers/fig/" + v.slice(2, -2) + ".webp"}
             />
           ) : v.trim() ? (
             <MathRenderer key={k} content={v.trim()} />
@@ -297,7 +297,7 @@ export default function PastPapers({ owner }: { owner: string }) {
   const [index, set] = useState<Index | null>(null),
     [failure, fail] = useState(false);
   useEffect(() => {
-    read<Index>("/pyq/index.json")
+    read<Index>("/past-papers/index.json")
       .then(set)
       .catch(() => fail(true));
   }, []);
@@ -363,7 +363,7 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
     if (chapter < 0) return;
     let current = true;
     fail(false);
-    read<Item[]>("/pyq/" + chapter + ".json")
+    read<Item[]>("/past-papers/" + chapter + ".json")
       .then((data) => {
         if (current) load({ c: chapter, data });
       })
@@ -705,7 +705,7 @@ function Archive({ index, owner }: { index: Index; owner: string }) {
         </div>
         <p>
           Sources include PYQ Studio, ExamSIDE and archit11/jee_math.{" "}
-          <a className="accent" href="/pyq/sources.txt">
+          <a className="accent" href="/past-papers/sources.txt">
             Credits & terms ↗
           </a>
         </p>
