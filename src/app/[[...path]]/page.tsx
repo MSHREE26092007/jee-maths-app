@@ -1,3 +1,6 @@
+import AccountForm from "@/components/AccountForm";
+import { verifyAccounts } from "@/lib/db";
+import { canReadPost, canReadNotice, canTeach } from "@/lib/permissions";
 import PastPapers from "@/components/learn/PastPapers";
 import Hub,{Invite} from "@/components/learn/Hub";
 import { Exam } from "@/components/Exam";
@@ -31,13 +34,14 @@ const titles = {
   subscription: "Choose a plan",
   enroll: "Enrol in ApexJEE",
   login: "Welcome back",
+  recover: "Set your password",
   practice: "Daily practice",
   tests: "Mock tests",
   pyq: "JEE Maths question bank",
   revise: "Revision notebook",
   planner: "Study planner",
   resources: "Resources",
-  whiteboard: "Shared whiteboard",
+  whiteboard: "Personal whiteboard",
   live: "Live classroom",
   announcements: "Announcements",
   notifications: "Notifications",
@@ -94,6 +98,7 @@ export default async function Page({
       "books",
       "subscription",
       "login",
+      "recover",
       "enroll",
       "invitation",
       "resources",
@@ -138,7 +143,7 @@ export default async function Page({
   }
   const students = staff(u)
     ? db.users
-        .filter((x) => x.role === "student")
+        .filter((x) => canTeach(u,x) && (!verifyAccounts || x.verifiedAt))
         .map(({ id, name, email }) => ({ id, name, email }))
     : [];
   const child = db.users.find((x) => x.id === u.child && x.role === "student");
@@ -174,7 +179,7 @@ export default async function Page({
     </p>
   );
   const materials = (kind: string) => {
-    const posts = db.posts.filter((x) => x.kind === kind);
+    const posts = db.posts.filter((x) => x.kind === kind && canReadPost(x,u));
     return (
       <>
         <h2>{kind}</h2>
@@ -192,7 +197,8 @@ export default async function Page({
   };
   function content() {
     switch (p) {
-      case "invitation": return <Invite/>;
+      case "recover": return <AccountForm kind="recover" codeReady={s.code === "1"}/>;
+      case "invitation": return verifyAccounts ? <AccountForm kind="invite"/> : <Invite/>;
       case "learn": return <Hub tab={s.tab||""} archive={archive.map(({id,number,year,chapter})=>({id,number,year,chapter}))}/>;
       case "courses": {
         if (!slug) return <Courses />;
@@ -335,8 +341,10 @@ export default async function Page({
       case "login":
       case "enroll": {
         const join = p === "enroll";
+        if (join && verifyAccounts) return <AccountForm kind="signup" course={s.course} plan={s.plan}/>;
         return (
           <div className="card" style={{ maxWidth: 510 }}>
+            {s.verified === "1" && <p role="status">Your email is verified. Sign in with your new password.</p>}
             {form(
               p,
               <>
@@ -372,6 +380,7 @@ export default async function Page({
                   placeholder="Password (8+ characters)"
                 />
                 <button>{join ? "Create student account" : "Log in"}</button>
+                {!join && link("recover", "Forgot password?")}
                 {join
                   ? link(s.tutor === "1" ? "login?tutor=1" : "login", "Already enrolled? Log in")
                   : link(s.tutor === "1" ? "enroll?tutor=1" : "enroll", "Create a student account")}
@@ -387,7 +396,7 @@ export default async function Page({
             <div className="card">
               <h3>{u.name}</h3>
               <p>
-                {u.email} · {role}
+                {u.email} · {role} {u.verifiedAt ? "· Email verified" : ""}
               </p>
               {form(
                 "profile",
@@ -398,6 +407,7 @@ export default async function Page({
                   </select>
                   <button>Save profile</button>
                   {link(role, "Dashboard")}
+                  {link("recover", "Reset password")}
                   {link("notifications", "Notifications")}
                 </>,
               )}
@@ -531,15 +541,29 @@ export default async function Page({
               {link("live", "Live classes")}
               {link("whiteboard", "Whiteboard")}
             </div>
+            {p === "teacher" && <div className="card">
+              <h2>Assigned students · {students.length}</h2>
+              {students.length === 0 && <p>The owner can assign students from Administration.</p>}
+              {students.map(t => <p key={t.id}>{t.name} · {t.email}</p>)}
+            </div>}
             {p === "admin" && (
               <>
+                <div className="card owner-account">
+                  <small>PLATFORM OWNER</small>
+                  <h2>{u.name}</h2>
+                  <p>{u.email} {u.verifiedAt && "· Verified"}</p>
+                  {link("recover","Reset my password")}
+                </div>
                 <h2>Manage accounts</h2>
+                <p>Choose a role for each verified user. To link a parent, enter their student’s email. Faculty see only the students you assign.</p>
+                {!db.users.some(x=>x.role!=="admin" && (!verifyAccounts || x.verifiedAt)) && <p>Verified accounts will appear here after enrolment.</p>}
+                {s.assigned === "1" && <p role="status">Assignments saved. The teacher can sign in again to see the updated roster.</p>}
                 {db.users
-                  .filter((x) => x.role !== "admin")
+                  .filter((x) => x.role !== "admin" && (!verifyAccounts || x.verifiedAt))
                   .map((x) => (
                     <div key={x.id} className="card">
                       <p>
-                        {x.name} · {x.email}
+                        {x.name} · {x.email} · {x.verifiedAt ? "Verified" : "Unverified"}
                       </p>
                       {form(
                         "role",
@@ -561,13 +585,21 @@ export default async function Page({
                         x.id,
                         "row",
                       )}
+                      {x.role === "teacher" && form("assignStudents", <>
+                        <fieldset className="assigned-list">
+                          <legend>Assigned students · {x.studentIds?.length || 0}</legend>
+                          {students.length === 0 && <p>No student accounts yet.</p>}
+                          {students.map(t => <label key={t.id}><input name="ids" type="checkbox" value={t.id} defaultChecked={x.studentIds?.includes(t.id)} />{t.name} · {t.email}</label>)}
+                        </fieldset>
+                        <button>Save assignments</button>
+                      </>, x.id)}
                     </div>
                   ))}
               </>
             )}
             {activity(
               db.events.filter((e) =>
-                db.users.some((t) => t.id === e.userId && t.role === "student"),
+                db.users.some((t) => t.id === e.userId && canTeach(u,t)),
               ),
             )}
           </>
@@ -996,9 +1028,9 @@ export default async function Page({
         return (
           <>
             <Refresh />
-            {empty(db.notifications.filter((x) => x.userId === u.id))}
+            {empty(db.notifications.filter((x) => canReadNotice(x,u)))}
             {db.notifications
-              .filter((x) => x.userId === u.id)
+              .filter((x) => canReadNotice(x,u))
               .map((x, i) => (
                 <p key={i}>
                   {x.date} · {x.text}

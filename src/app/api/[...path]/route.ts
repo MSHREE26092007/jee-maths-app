@@ -1,3 +1,4 @@
+import { assigned, canReadPost, setStudents } from "@/lib/permissions";
 import { analysis, newExam, saveExam } from "@/lib/exams";
 import { sql, unconfigured } from "@/lib/storage";
 export const maxDuration = 300;
@@ -5,6 +6,7 @@ import { access, addClass, RoomError } from "@/lib/studio";
 import { subscribe, message } from "@/lib/classroom";
 import { NextRequest, NextResponse } from "next/server";
 import {
+  verifyAccounts,
   readDb,
   mutateDb,
   user,
@@ -33,12 +35,13 @@ export async function GET(req: NextRequest) {
   const db = await readDb(),
     u = user(db, key);
   if (!u) return new Response(null, { status: 401 });
-  const room = req.nextUrl.searchParams.get("room");
+  const requested = req.nextUrl.searchParams.get("room");
+  const room = requested === "board" ? "board:" + u.id : requested;
   if (req.nextUrl.pathname.startsWith("/api/files/")) {
     const p = db.posts.find(
       (x) => x.file === req.nextUrl.pathname.split("/").pop() && x.file,
     );
-    if (!p) return new Response(null, { status: 404 });
+    if (!p || !canReadPost(p,u)) return new Response(null, { status: 404 });
     const content = sql
       ? (await sql`SELECT content FROM apex_files WHERE id=${p.file}`)[0]
           ?.content
@@ -121,6 +124,7 @@ export async function POST(req: NextRequest) {
       if (a === "login" || a === "enroll") {
         u = db.users.find((x) => x.email === email);
         if (a === "enroll") {
+          if (verifyAccounts) fail("Verify your email on the enrolment page.");
           if (
             u ||
             !str(b.name) ||
@@ -140,7 +144,7 @@ export async function POST(req: NextRequest) {
           db.users.push(u);
           logEvent(db, u, "enrollment", "Enrolled");
         } else if (
-          !u ||
+          !u || !u.password || (verifyAccounts && !u.verifiedAt) ||
           hash(password, u.password.split(":")[0]) !== u.password
         )
           fail("Invalid email or password");
@@ -170,16 +174,33 @@ export async function POST(req: NextRequest) {
         if (plans.includes(b.plan)) u.plan = b.plan;
         return respond("/profile");
       }
+      if (a === "assignStudents") {
+        const teacher = db.users.find(x => x.id === id);
+        if (u.role !== "admin" || !Array.isArray(b.ids)) fail();
+        if (verifyAccounts && (!teacher?.verifiedAt || b.ids.some((id:string) =>
+          !db.users.some(x => x.id === id && x.verifiedAt)))) fail();
+        if (!setStudents(db, u, teacher, b.ids)) fail();
+        return respond("/admin?assigned=1", { ok: true });
+      }
       if (a === "role" && u.role === "admin") {
         const x = db.users.find((x) => x.id === id && x.role !== "admin");
         if (!x || !["student", "teacher", "parent"].includes(b.role)) fail();
+        if (verifyAccounts && !x.verifiedAt) fail("Verify this account before assigning access.");
         x.child =
           b.role !== "parent"
             ? undefined
             : db.users.find(
-                (t) => t.email === email && t.role === "student" && t !== x,
+                (t) => t.email === email && t.role === "student" && t !== x && (!verifyAccounts || t.verifiedAt),
               )?.id;
         if (b.role === "parent" && !x.child) fail("Student email required");
+        if (x.role !== b.role) {
+          delete x.studentIds;
+          for (const other of db.users) {
+            if (other.studentIds) other.studentIds = other.studentIds.filter((key: string) => key !== id);
+            if (other.child === id) delete other.child;
+          }
+          db.notifications = db.notifications.filter(n => n.userId !== id);
+        }
         x.role = b.role;
         db.sessions = db.sessions.filter((s) => s.userId !== id);
         return respond("/admin");
@@ -210,8 +231,13 @@ export async function POST(req: NextRequest) {
           addClass(db, u, { ...b, waiting: b.waiting !== "open" });
           return respond("/live");
         }
+        p.author = u.id;
+        if (u.role === "teacher") {
+          p.audience = db.users.filter(x => x.role === "student" && assigned(u,x.id)).map(x => x.id);
+          if (!p.audience.length) fail("Ask the owner to assign students before publishing.");
+        }
         db.posts.unshift(p);
-        db.users.forEach((x) => notify(db, x.id, title));
+        db.users.filter(x => canReadPost(p,x)).forEach((x) => notify(db, x.id, title));
         return respond("/teacher/toolkit");
       }
       if (u.role !== "student") fail();

@@ -215,7 +215,7 @@ export function Staff(props: Props & { tab: string }) {
   if (tab === "Insights")
     return (
       <>
-        <div className="learn-banner">
+        {d.usage && <div className="learn-banner">
           <div>
             <small>PLATFORM USAGE</small>
             <h2>{d.usage.requests} tutor requests</h2>
@@ -228,7 +228,7 @@ export function Staff(props: Props & { tab: string }) {
               classes.
             </small>
           </div>
-        </div>
+        </div>}
         <h3>Learners to check in with</h3>
         <p>
           Last seven days · Review students with fewer than two active days, at
@@ -384,6 +384,7 @@ export function Staff(props: Props & { tab: string }) {
               {batch.year} · {batch.roster.length} enrolled
             </small>
             <h3>{batch.name}</h3>
+            {d.role === "teacher" && <p>Only assigned students can join your batches. Contact the owner to add new students.</p>}
             <form
               className="stack"
               onSubmit={async (e) => {
@@ -410,7 +411,7 @@ export function Staff(props: Props & { tab: string }) {
                 aria-label="Student email"
                 required
               />
-              <button disabled={busy}>Add or invite student</button>
+              <button disabled={busy}>{d.role === "teacher" ? "Add assigned student" : "Add or invite student"}</button>
             </form>
             <details>
               <summary>Bulk enrol from Excel</summary>
@@ -475,13 +476,11 @@ export function Staff(props: Props & { tab: string }) {
             </details>
             <details>
               <summary>
-                Roster and private invitation links ({batch.pending.length}{" "}
-                pending)
+                {d.role === "teacher" ? "Assigned roster" : "Roster and private invitation links (" + batch.pending.length + " pending)"}
               </summary>
               <small>
-                Send links privately to the intended student. Invitations expire
-                in seven days. Removing someone affects future assignments and
-                classes.
+                {d.role === "admin" && "Share invitations privately. Links expire after seven days. "}
+                Removing someone affects future assignments and classes.
               </small>
               {batch.roster.map((id: string) => (
                 <div className="between" key={id}>

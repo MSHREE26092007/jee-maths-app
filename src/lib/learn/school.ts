@@ -1,3 +1,4 @@
+import { assigned, canTeach } from "../permissions";
 import { day } from "@/data/jeeData";
 import {
   computeStreak,
@@ -105,27 +106,25 @@ export function schoolView(db: DB, u: Row) {
     (x) => can(x, u) || (u.role === "student" && x.roster.includes(u.id)),
   );
   if (staff(u)) {
-    const roster = new Set(
-      [
-        ...batches,
-        ...work,
-        ...db.rooms.filter((r) => r.owner === u.id),
-      ].flatMap((x) => x.roster || []),
-    );
-    const learners = db.users.filter(
-      (x) => x.role === "student" && (u.role === "admin" || roster.has(x.id)),
-    );
+    const learners = db.users.filter((x) => canTeach(u, x));
+    const allowed = new Set(learners.map(x => x.id));
+    const scoped = (ids: string[]) => ids.filter(id => allowed.has(id));
     return {
       ...base,
-      batches,
+      batches: batches.map(b => ({
+        ...b, roster: scoped(b.roster), pending: u.role === "admin" ? b.pending : [],
+      })),
       learners: learners.map((x) => ({
         id: x.id,
         name: x.name,
         email: x.email,
         ...stats(db, x, day(-6), day(1)),
       })),
-      work,
-      usage: {
+      work: work.map(h => ({
+        ...h, roster: scoped(h.roster),
+        entries: Object.fromEntries(Object.entries(h.entries).filter(([id]) => allowed.has(id))),
+      })),
+      usage: u.role !== "admin" ? undefined : {
         requests: db.users.reduce(
           (sum, x) =>
             sum +
@@ -279,7 +278,9 @@ export function act(db: DB, u: Row, b: Row): Row {
       "Enter an answer. Graded work is locked.",
     );
     h.entries[u.id] = { text: clean(b.text, 5000), date: day() };
-    notify(db, h.owner, "Homework submitted · " + h.title);
+    const owner = db.users.find(x => x.id === h.owner);
+    if (!owner || !canTeach(owner, u)) return {};
+    notify(db, h.owner, "Homework submitted · " + h.title, u.id);
     return { push: [h.owner] };
   }
   ensure(staff(u));
@@ -306,7 +307,7 @@ export function act(db: DB, u: Row, b: Row): Row {
     const entry = h?.entries?.[b.student];
     ensure(
       h &&
-        can(h, u) &&
+        can(h, u) && assigned(u, b.student) &&
         entry &&
         h.roster.includes(b.student) &&
         Number.isInteger(b.score) &&
@@ -335,6 +336,8 @@ export function act(db: DB, u: Row, b: Row): Row {
       const email = mail(row.email);
       ensure(validEmail(email), "Check the email in each row.");
       const existing = db.users.find((x) => x.email === email);
+      ensure(u.role === "admin" || (existing && canTeach(u, existing)),
+        "Choose students assigned by the owner. Ask the owner to invite new learners.");
       ensure(
         !existing || existing.role === "student",
         "Import only student email addresses.",
@@ -371,12 +374,14 @@ export function act(db: DB, u: Row, b: Row): Row {
     };
   }
   if (action === "remove") {
+    ensure(u.role === "admin" || (!b.token && assigned(u, b.student)));
     batch.roster = batch.roster.filter((id: string) => id !== b.student);
     batch.pending = batch.pending.filter((x: Row) => x.token !== b.token);
     return {};
   }
+  const recipients = batch.roster.filter((id: string) => assigned(u, id));
   ensure(
-    batch.roster.length && clean(b.title),
+    recipients.length && clean(b.title),
     "Choose enrolled students and enter a title.",
   );
   if (action === "schedule") {
@@ -387,7 +392,7 @@ export function act(db: DB, u: Row, b: Row): Row {
     addClass(db, u, {
       title: b.title,
       starts: b.starts,
-      roster: batch.roster,
+      roster: recipients,
       waiting: true,
     });
   } else {
@@ -405,14 +410,14 @@ export function act(db: DB, u: Row, b: Row): Row {
       label: batch.name,
       task: clean(b.task, 4000),
       due: b.due,
-      roster: [...batch.roster],
+      roster: recipients,
       entries: {},
     });
-    for (const student of batch.roster)
+    for (const student of recipients)
       notify(db, student, "New homework · " + clean(b.title));
   }
   return {
-    push: batch.roster,
+    push: recipients,
     message:
       action === "schedule"
         ? "Scheduled in Live classes."

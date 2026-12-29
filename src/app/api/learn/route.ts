@@ -1,5 +1,5 @@
 import { NextRequest, after } from "next/server";
-import { pageSession, mutateDb, user, readDb, type Row } from "@/lib/db";
+import { verifyAccounts, pageSession, mutateDb, user, readDb, type Row } from "@/lib/db";
 import { act, activate, schoolView } from "@/lib/learn/school";
 import { ensure, LearningError } from "@/lib/learn/rounds";
 import { generateVAPIDKeys, sendNotification } from "web-push";
@@ -95,6 +95,7 @@ export async function POST(req: NextRequest) {
     const payload = await mutateDb((db) => {
       const u = user(db, req.cookies.get("session")?.value);
       if (b.action === "activate") {
+        ensure(!verifyAccounts, "Verify your email on the invitation page.");
         ensure(!u, "Sign out before accepting a new invitation.");
         activate(db, b);
         return { ok: true };

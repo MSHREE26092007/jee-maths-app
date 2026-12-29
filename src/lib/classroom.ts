@@ -189,10 +189,12 @@ export function subscribe(
 export async function message(key: string, b: Row) {
   const db = await readDb(),
     u = user(db, key),
-    { room, kind, text } = b;
+    { kind, text } = b;
+  if (u && b.room === "board") b = { ...b, room: "board:" + u.id };
+  const room = b.room;
   if (
     !u ||
-    !(room === "board" || db.rooms.some((x) => x.id === room)) ||
+    !(room === "board:" + u.id || db.rooms.some((x) => x.id === room)) ||
     (kind !== "leave" && !access(db, room, u))
   )
     throw Error("Access denied");

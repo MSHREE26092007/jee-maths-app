@@ -37,13 +37,18 @@ def run(b):
             card = (
                 a.locator(".card")
                 .filter(has=a.locator("select"))
-                .filter(has_text=name + "@test.local")
+                .filter(has=a.locator("p").filter(has_text=name + "@test.local"))
             )
             card.locator("select").select_option(name)
             if name == "parent":
                 card.locator("[name=email]").fill("student@test.local")
             card.locator("button").click()
             a.wait_for_load_state()
+    a.reload()
+    roster = a.locator(".card").filter(has_text="teacher@test.local")
+    roster.get_by_label("Student QA", exact=False).check()
+    roster.get_by_role("button", name="Save assignments").click()
+    a.wait_for_url("**/admin?assigned=1")
     f = login("teacher")
     p = login("parent")
     s = login("student")
@@ -107,13 +112,19 @@ def run(b):
             "Started mixed mock test",
         ]:
             expect(feed).to_contain_text(text)
-        if tab in [s, p]:
+        if tab in [s, p, f]:
             expect(feed).not_to_contain_text("Other QA")
+        if tab in [s, p]:
             expect(tab.locator(".grid3")).to_contain_text("2 / 15")
             expect(tab.locator(".grid3")).to_contain_text("1 mistake · 1 card")
             expect(tab.locator("main")).to_contain_text("50 XP")
         else:
-            expect(feed).to_contain_text("Other QA")
+            if tab == a:
+                expect(feed).to_contain_text("Other QA")
+            else:
+                assert "Other QA" not in tab.request.get("/notifications").text()
+                assert "Other QA" not in tab.request.get("/live").text()
+                assert "Other QA" not in tab.request.get("/api/learn").text()
             expect(feed).not_to_contain_text("Teacher QA")
             assert "Mock score 3/48" in tab.request.get("/notifications").text()
     assert s.locator("#activity").inner_text() == p.locator("#activity").inner_text()
@@ -124,6 +135,7 @@ def run(b):
     f.click("button")
     s.goto("/announcements")
     expect(s.locator("main")).to_contain_text("Revision session")
+    assert "Revision session" not in o.request.get("/announcements").text()
     for t in [s, p, f, a]:
         t.goto("/profile")
         t.click("text=Log out")

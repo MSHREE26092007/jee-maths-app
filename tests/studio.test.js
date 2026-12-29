@@ -11,7 +11,7 @@ import { newExam, saveExam, analysis } from "../src/lib/exams";
 import { validInk } from "../src/lib/ink";
 import { begin } from "../src/lib/recordings";
 
-const teacher = { id: "teacher", role: "teacher", name: "Teacher" };
+const teacher = { id: "teacher", role: "teacher", name: "Teacher", studentIds: ["a", "b"] };
 const learner = { id: "a", name: "Learner", role: "student" };
 const peer = { id: "b", name: "Second", role: "student" };
 const outsider = { id: "c", name: "Outside", role: "student" };

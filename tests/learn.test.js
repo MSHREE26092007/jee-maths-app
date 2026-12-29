@@ -23,6 +23,7 @@ function setup() {
     name: "Account " + id,
     email: id + "@example.test",
   }));
+  faculty.studentIds = [a.id, b.id];
   const db = {
     users: [faculty, a, b, other],
     messages: [],
@@ -130,10 +131,12 @@ test("rosters, private graded work, one-time invitations and linked reports", ()
   act(db, faculty, {
     action: "import",
     batch,
-    rows: [
-      { email: a.email },
-      { name: "New learner", email: "new@example.test" },
-    ],
+    rows: [{ email: a.email }],
+  });
+  const inviteRows = [{ name: "New learner", email: "new@example.test" }];
+  expect(() => act(db, faculty, {action:"import", batch, rows:inviteRows})).toThrow();
+  act(db, {id:"owner",role:"admin"}, {
+    action:"import",batch,rows:inviteRows,
   });
   const token = db.batches[0].pending[0].token;
   const invite = {

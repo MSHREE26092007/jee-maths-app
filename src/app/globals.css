@@ -535,3 +535,13 @@ td {
 .tiles video {
   aspect-ratio: 16/9;
 }
+
+.account-form { max-width: 510px; }
+.account-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.account-form small { line-height: 1.5; }
+.account-form [role="alert"] { color: #a82d36; }
+.account-form [name="code"] { letter-spacing: .12em; }
+.assigned-list { display: grid; margin-top: 15px; padding: 12px 16px; min-width: 0; border: 1px solid #d6d2df; border-radius: 12px; gap: 8px; max-height: 265px; overflow: auto; }
+.assigned-list label { display: flex; gap: 10px; align-items: center; overflow-wrap: anywhere; cursor: pointer; }
+.assigned-list input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+.owner-account { margin-top:24px; overflow-wrap:anywhere; }

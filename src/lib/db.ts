@@ -1,3 +1,4 @@
+import { canTeach } from "./permissions";
 import { sql, init, update, unconfigured } from "./storage";
 import fs from "node:fs";
 import { randomUUID as uid, randomBytes, scryptSync } from "node:crypto";
@@ -7,6 +8,8 @@ export { uid };
 export type Row = Record<string, any>;
 export type DB = Record<string, Row[]>;
 const file = ".data/db.json";
+// The only automatic sign-ups are for isolated, local test servers.
+export const verifyAccounts = !!process.env.VERCEL || !!sql || process.env.APEX_VERIFY_EMAIL === "1";
 export function hash(p: string, s = randomBytes(16).toString("hex")) {
   return s + ":" + scryptSync(p, s, 64).toString("hex");
 }
@@ -102,7 +105,7 @@ export async function mutateDb<T>(
 }
 export function user(db: DB, key?: string) {
   const s = db.sessions.find((x) => x.id === key && x.until > Date.now());
-  return db.users.find((x) => x.id === s?.userId);
+  return db.users.find((x) => x.id === s?.userId && (!verifyAccounts || x.verifiedAt));
 }
 export async function pageSession() {
   const key = (await cookies()).get("session")?.value;
@@ -112,14 +115,14 @@ export async function pageSession() {
   return { db, me: user(db, key) };
 }
 export const staff = (u: Row) => ["teacher", "admin"].includes(u.role);
-export function notify(db: DB, userId: string, text: string) {
-  db.notifications.unshift({ userId, text, date: day() });
+export function notify(db: DB, userId: string, text: string, learner?: string) {
+  db.notifications.unshift({ userId, text, date: day(), learner, general: !learner });
 }
 export function logEvent(db: DB, u: Row, kind: string, text: string) {
   db.events.unshift({ userId: u.id, kind, text, date: day() });
   db.users
-    .filter(staff)
-    .forEach((t) => notify(db, t.id, u.name + " · " + text));
+    .filter((t) => canTeach(t, u))
+    .forEach((t) => notify(db, t.id, u.name + " · " + text, u.id));
 }
 // Account and planning actions appear in the feed but do not earn study credit.
 const earnsCredit = (e: Row) =>

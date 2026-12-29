@@ -122,7 +122,7 @@ def run(browser, base):
         panel = (
             a.locator(".card")
             .filter(has=a.locator("select"))
-            .filter(has_text=name + "@test.local")
+            .filter(has=a.locator("p").filter(has_text=name + "@test.local"))
         )
         post(
             a,
@@ -131,6 +131,10 @@ def run(browser, base):
             id=panel.locator("[name=id]").input_value(),
             email="student@test.local",
         )
+        if role == "teacher":
+            student = a.locator(".card").filter(has_text="student@test.local").first
+            post(a, action="assignStudents", id=panel.locator("[name=id]").input_value(),
+                 ids=[student.locator("[name=id]").input_value()])
         post(p, action="login", email=name + "@test.local", password=password)
     print("Isolated accounts ready")
     s.goto("/learn")
@@ -157,7 +161,7 @@ def run(browser, base):
     button(t, "Create batch")
     t.get_by_label("Student name").fill("Student")
     t.get_by_label("Student email").fill("student@test.local")
-    button(t, "Add or invite student")
+    button(t, "Add assigned student")
     t.get_by_label("assign title").fill("Class work")
     t.get_by_placeholder("Instructions or questions").fill("Solve 2x = 8")
     t.locator("[name=due]").fill("2099-01-01")

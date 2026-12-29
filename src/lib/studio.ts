@@ -1,3 +1,4 @@
+import { assigned, canTeach } from "./permissions";
 import { day, chapters } from "@/data/jeeData";
 import { DB, Row, uid, notify, staff } from "./db";
 import { recordMistake, scheduleRevision } from "./learning-loop";
@@ -12,14 +13,15 @@ export function requireRoom(
 const text = (v: unknown, max = 500) =>
   typeof v === "string" ? v.trim().slice(0, max) : "";
 export const host = (r: Row, u: Row) =>
-  staff(u) && (r.owner === u.id || (!r.owner && u.role === "admin"));
+  staff(u) && (r.owner === u.id || (!r.owner && u.role === "admin")) &&
+  (u.role === "admin" || [...(r.roster || []), ...(r.pastRoster || [])].every((id: string) => assigned(u, id)));
 export const invited = (r: Row, u: Row) =>
   host(r, u) || (u.role === "student" && r.roster?.includes(u.id));
 export const active = (m: Row, now = Date.now()) =>
   !!(m?.here && m.last > now - 35000);
 export function access(db: DB, room: string, u: Row) {
   if (!u) return false;
-  if (room === "board") return u.role === "student" || staff(u);
+  if (room === "board:" + u.id) return u.role === "student" || staff(u);
   const r = db.rooms.find((x) => x.id === room);
   if (!r || !invited(r, u) || r.ended) return false;
   const m = r.members?.[u.id];
@@ -34,6 +36,7 @@ export function addClass(db: DB, u: Row, b: Row) {
       Array.isArray(b.roster) &&
       b.roster.includes(x.id),
   );
+  requireRoom(roster.every(x => canTeach(u, x)), "Choose only your assigned students.");
   requireRoom(
     Number.isFinite(starts) && text(b.title, 110),
     "Choose a title and valid IST start time",
@@ -241,7 +244,7 @@ function operateRoom(db: DB, r: Row, u: Row, b: Row, now: number) {
   r.starts ??= now;
   const m = (r.members[id] ??= {});
   const target = db.users.find(
-    (x) => x.id === b.target && x.role === "student",
+    (x) => x.id === b.target && x.role === "student" && (!teacher || canTeach(u,x)),
   );
   const member = target && (r.members[target.id] ??= {});
   if (teacher && target && ["remove", "unenroll"].includes(act)) {
@@ -253,6 +256,7 @@ function operateRoom(db: DB, r: Row, u: Row, b: Row, now: number) {
         sub.removed = true;
         sub.admitted = false;
       }
+      if (g.roster.includes(target.id)) (g.pastRoster ??= []).push(target.id);
       g.roster = g.roster.filter((id: string) => id !== target.id);
     }
   }
@@ -260,6 +264,7 @@ function operateRoom(db: DB, r: Row, u: Row, b: Row, now: number) {
     requireRoom(teacher && target && !r.parent);
     if (act === "unenroll") {
       mark(member, now, false);
+      if (r.roster.includes(target.id)) (r.pastRoster ??= []).push(target.id);
       delete r.members[target.id];
       r.roster = r.roster.filter((x: string) => x !== target.id);
     } else if (!r.roster.includes(target.id)) {

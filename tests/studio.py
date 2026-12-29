@@ -48,6 +48,8 @@ def run(b):
     a.goto("/admin")
     card=a.locator(".card").filter(has=a.locator("select")).filter(has_text="teacher@test.local")
     action(a,action="role",role="teacher",id=card.locator("[name=id]").input_value())
+    student=a.locator(".card").filter(has_text="student@test.local").first
+    action(a,action="assignStudents",id=card.locator("[name=id]").input_value(),ids=[student.locator("[name=id]").input_value()])
     action(f,action="login",email="teacher@test.local",password=password)
     a.close()
     def click(p,name):

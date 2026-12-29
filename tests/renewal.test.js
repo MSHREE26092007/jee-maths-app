@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 let state;
 const db = {
   messages: [],
-  users: [{ id: "learner", role: "student" }, { id: "teacher", role: "teacher" }],
+  users: [{ id: "learner", role: "student", verifiedAt: 1 }, { id: "teacher", role: "teacher", verifiedAt: 1 }],
   sessions: [
     { id: "local", userId: "learner", until: Number.MAX_SAFE_INTEGER },
     { id: "other", userId: "learner", until: Number.MAX_SAFE_INTEGER },
