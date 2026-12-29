@@ -1,4 +1,9 @@
-import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from "node:crypto";
 import { courses, plans } from "@/data/jeeData";
 import { type DB, type Row, hash, logEvent, uid } from "./db";
 import { activate } from "./learn/school";
@@ -57,18 +62,71 @@ export function issueCode(
   db.mailCodes = (db.mailCodes || []).filter((x) => x.expires > now);
   if (!eligible) return null;
   const id = uid();
+  const setup =
+    kind === "recover" && account?.role === "admin" && !account.verifiedAt
+      ? randomBytes(32).toString("base64url")
+      : undefined;
   db.mailCodes = db.mailCodes.filter((x) => x.email !== email);
   db.mailCodes.push({
     id,
     email,
     kind,
     proof,
+    setupDigest: setup ? digest(setup) : undefined,
     account: account?.id,
     tries: 0,
     expires: now + 10 * minute,
     invite: kind === "invite" ? digest(token) : undefined,
   });
-  return { id, code };
+  return { id, code, setup };
+}
+
+function validPassword(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim().length >= 10 &&
+    value.length <= 128
+  );
+}
+
+function replacePassword(db: DB, u: Row, password: string) {
+  u.password = hash(password.trim());
+  db.sessions = db.sessions.filter((x) => x.userId !== u.id);
+  u.devices = [];
+}
+
+// The emailed link and backup code share a single challenge. Only a password
+// submission can consume it, so a mail scanner opening the link has no effect.
+export function finishOwnerSetup(db: DB, b: Row, now = Date.now()) {
+  if (
+    typeof b.setup !== "string" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(b.setup) ||
+    !validPassword(b.password)
+  )
+    return null;
+  const proof = digest(b.setup);
+  const challenge = db.mailCodes?.find(
+    (x) =>
+      x.kind === "recover" &&
+      x.setupDigest === proof &&
+      x.expires > now &&
+      x.tries < 5,
+  );
+  if (!challenge) return null;
+  const owner = db.users.find(
+    (u) =>
+      u.id === challenge.account &&
+      u.email === challenge.email &&
+      u.role === "admin" &&
+      !u.verifiedAt,
+  );
+  if (!owner) return null;
+  replacePassword(db, owner, b.password);
+  owner.verifiedAt = now;
+  db.mailCodes = db.mailCodes.filter((x) => x.email !== owner.email);
+  const id = uid();
+  db.sessions.push({ id, userId: owner.id, until: now + 604800000 });
+  return id;
 }
 
 export function finishCode(db: DB, b: Row, now = Date.now()) {
@@ -86,11 +144,7 @@ export function finishCode(db: DB, b: Row, now = Date.now()) {
     !/^\d{8}$/.test(b.code)
   )
     return failure;
-  if (
-    typeof b.password !== "string" ||
-    b.password.trim().length < 10 ||
-    b.password.length > 128
-  )
+  if (!validPassword(b.password))
     return "Use a password between 10 and 128 characters.";
   // Failed attempts must commit too, so return validation errors instead of throwing.
   challenge.tries++;
@@ -102,9 +156,7 @@ export function finishCode(db: DB, b: Row, now = Date.now()) {
   const password = b.password.trim();
   if (kind === "recover") {
     if (!u || u.id !== challenge.account) return failure;
-    u.password = hash(password);
-    db.sessions = db.sessions.filter((x) => x.userId !== u.id);
-    u.devices = [];
+    replacePassword(db, u, password);
   } else if (u) return failure;
   else if (kind === "invite") {
     if (

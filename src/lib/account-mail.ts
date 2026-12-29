@@ -7,18 +7,33 @@ export function mailConfigured() {
   );
 }
 
-export async function sendCode(email: string, code: string, kind: Purpose) {
+export async function sendCode(
+  email: string,
+  code: string,
+  kind: Purpose,
+  setup?: string,
+) {
   const recovery = kind === "recover";
   const subject = recovery
     ? "Set your ApexJEE password"
     : "Verify your ApexJEE email";
-  const text = [
-    "Your ApexJEE code is " + code + ". It expires in 10 minutes.",
-    recovery
-      ? "Enter it on the password setup page and choose a new password. https://apexjee-maths.vercel.app/recover?code=1"
-      : "Return to the ApexJEE window where you requested this code to finish setting up your account.",
-    "Never share this code. If you did not request it, ignore this email.",
-  ].join("\n\n");
+  const text = setup
+    ? [
+        "Open this private link within 10 minutes to choose your password and sign in to your ApexJEE owner dashboard.",
+        "https://apexjee-maths.vercel.app/recover?code=1#setup=" + setup,
+        "If the dashboard asks you to enable student emails, use the separate six-digit code sent by AgentMail.",
+        "If the link does not open, your backup ApexJEE code is " +
+          code +
+          ". Enter it at https://apexjee-maths.vercel.app/recover?code=1 within the same 10 minutes.",
+        "Never share this link or either code. If you did not request setup, ignore this email.",
+      ].join("\n\n")
+    : [
+        "Your ApexJEE code is " + code + ". It expires in 10 minutes.",
+        recovery
+          ? "Enter it on the password setup page and choose a new password. https://apexjee-maths.vercel.app/recover?code=1"
+          : "Return to the ApexJEE window where you requested this code to finish setting up your account.",
+        "Never share this code. If you did not request it, ignore this email.",
+      ].join("\n\n");
   const {
     AGENTMAIL_INBOX_ID: inbox,
     AGENTMAIL_API_KEY: key,

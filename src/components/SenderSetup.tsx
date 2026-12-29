@@ -48,6 +48,7 @@ export default function SenderSetup() {
     return <p role="status">{message || "Checking email delivery…"}</p>;
   return (
     <form
+      method="post"
       className="card stack account-form"
       onSubmit={(e) => {
         e.preventDefault();

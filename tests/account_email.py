@@ -31,7 +31,7 @@ global.fetch = async (url, options) => {
   }
   if(!verified && body.to[0]!=="owner@example.test") throw Error("Sender unverified");
   if (!body.to[0].endsWith("@example.test")) throw Error("Unexpected recipient");
-  require("fs").writeFileSync("delivery.json",JSON.stringify({to:body.to[0],code:body.text.match(/[0-9]{8}/)[0]}),{mode:0o600});
+  require("fs").writeFileSync("delivery.json",JSON.stringify({to:body.to[0],code:body.text.match(/code is ([0-9]{8})/)[1],setup:body.text.match(/#setup=([A-Za-z0-9_-]{43})/)?.[1]}),{mode:0o600});
   return Response.json({message_id:"test"});
 }
 """)
@@ -40,14 +40,14 @@ global.fetch = async (url, options) => {
         APEX_VERIFY_EMAIL="1", AGENTMAIL_API_KEY="fake", AGENTMAIL_INBOX_ID="fake")
     server = subprocess.Popen(["node", "--require", "./inbox.cjs",
         "node_modules/next/dist/bin/next", "start", "-H","127.0.0.1","-p",str(port)],cwd=cwd,env=env)
-    def delivery(address):
+    def delivery(address,field="code"):
         for _ in range(100):
             path = cwd / "delivery.json"
             if path.exists():
                 data=json.loads(path.read_text())
                 path.unlink()
                 assert data["to"] == address
-                return data["code"]
+                return data[field]
             time.sleep(.1)
         raise RuntimeError("Missing local delivery")
     try:
@@ -80,8 +80,19 @@ global.fetch = async (url, options) => {
             assert not p.request.post("/api/study",data=dict(action="enroll",name="QA",email="qa@example.test",password=old)).ok
             assert p.request.get("/api/account/sender").status == 403
             assert p.request.post("/api/account",data=dict(action="request",kind="signup",email="qa@example.test")).status == 503
-            p.goto("/recover")
-            finish("owner@example.test","admin",secrets.token_urlsafe(22))
+            assert p.request.post("/api/account", data=dict(action="request", kind="recover", email="owner@example.test")).ok
+            setup = delivery("owner@example.test", "setup")
+            p.goto("/recover?code=1#setup="+setup)
+            save = p.get_by_role("button", name="Save password and sign in")
+            expect(save).to_be_visible()
+            assert setup not in p.url and p.locator("[name=email], [name=code]").count()==0
+            assert p.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+            submission=dict(action="finishOwnerSetup",setup=setup,password=secrets.token_urlsafe(22))
+            assert p.request.post("/api/account",headers={"Origin":"https://other.example.test"},data=submission).status == 403
+            p.fill("[name=password]",submission["password"])
+            save.click()
+            p.wait_for_url("**/admin")
+            assert p.request.post("/api/account",headers={"Origin":root},data=submission).status == 400
             expect(p.get_by_text("Manage accounts",exact=True)).to_be_visible()
             print("Owner setup, verification and admin login passed")
             p.get_by_role("button", name="Request a sender code").click()

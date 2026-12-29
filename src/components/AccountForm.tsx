@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { courses, plans } from "@/data/jeeData";
 
 export default function AccountForm({
@@ -18,12 +18,33 @@ export default function AccountForm({
   const [error, warn] = useState("");
   const [sent, setSent] = useState(false);
   const recover = kind === "recover";
+  const setup = useRef("");
+  const [firstLogin, setFirstLogin] = useState(false);
+  useEffect(() => {
+    if (!recover) return;
+    const match = /^#setup=([A-Za-z0-9_-]{43})$/.exec(location.hash);
+    if (!match) return;
+    setup.current = match[1];
+    history.replaceState(
+      history.state,
+      "",
+      location.pathname + location.search,
+    );
+    setFirstLogin(true);
+  }, [recover]);
   async function submit(form: HTMLFormElement, request: boolean) {
     if (busy) return;
     working(true);
     warn("");
     try {
       const data = Object.fromEntries(new FormData(form));
+      if (
+        firstLogin &&
+        (typeof data.password !== "string" || data.password.trim().length < 10)
+      ) {
+        warn("Use at least 10 characters, excluding spaces at the ends.");
+        return;
+      }
       if (request) {
         delete data.password;
         delete data.code;
@@ -31,16 +52,27 @@ export default function AccountForm({
       const result = await fetch("/api/account", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...data,
-          kind,
-          action: request ? "request" : "finish",
-          token: kind === "invite" ? location.hash.slice(1) : undefined,
-        }),
+        body: JSON.stringify(
+          firstLogin
+            ? {
+                action: "finishOwnerSetup",
+                setup: setup.current,
+                password: data.password,
+              }
+            : {
+                ...data,
+                kind,
+                action: request ? "request" : "finish",
+                token: kind === "invite" ? location.hash.slice(1) : undefined,
+              },
+        ),
       });
       const response = await result.json();
       if (!result.ok) warn(response.error || "Please try again.");
-      else if (request) {
+      else if (firstLogin) {
+        setup.current = "";
+        location.replace("/admin");
+      } else if (request) {
         step(true);
         setSent(true);
       } else location.replace("/login?verified=1");
@@ -52,34 +84,46 @@ export default function AccountForm({
   }
   return (
     <form
+      method="post"
       className="card stack account-form"
       onSubmit={(e) => {
         e.preventDefault();
-        submit(e.currentTarget, !confirm);
+        submit(e.currentTarget, !confirm && !firstLogin);
       }}
     >
-      <div>
-        <small>{confirm ? "STEP 2 OF 2" : "STEP 1 OF 2"}</small>
-        <h2>
-          {confirm
-            ? "Check your email"
-            : recover
-              ? "Recover your account"
-              : "Verify your email"}
-        </h2>
-        <p>
-          {confirm
-            ? (sent
-                ? "If your address is eligible, look for an ApexJEE email. "
-                : "") +
-              "Enter the 8-digit code within 10 minutes. Never share it with anyone."
-            : recover
-              ? "Use the email on your account to set or reset your password."
-              : kind === "invite"
-                ? "Use the email on your invitation to join your batch."
-                : "We’ll send a code before creating your student account."}
-        </p>
-      </div>
+      {firstLogin ? (
+        <div>
+          <small>OWNER SETUP</small>
+          <h2>Choose your password</h2>
+          <p>
+            Saving your password verifies your email and opens your owner
+            dashboard. You can enable student emails there.
+          </p>
+        </div>
+      ) : (
+        <div>
+          <small>{confirm ? "STEP 2 OF 2" : "STEP 1 OF 2"}</small>
+          <h2>
+            {confirm
+              ? "Check your email"
+              : recover
+                ? "Recover your account"
+                : "Verify your email"}
+          </h2>
+          <p>
+            {confirm
+              ? (sent
+                  ? "If your address is eligible, look for an ApexJEE email. "
+                  : "") +
+                "Enter the 8-digit code within 10 minutes. Never share it with anyone."
+              : recover
+                ? "Use the email on your account to set or reset your password."
+                : kind === "invite"
+                  ? "Use the email on your invitation to join your batch."
+                  : "We’ll send a code before creating your student account."}
+          </p>
+        </div>
+      )}
       {kind === "signup" && (
         <div
           className="stack"
@@ -110,57 +154,66 @@ export default function AccountForm({
           </label>
         </div>
       )}
-      <label>
-        Email address
-        <input
-          type="email"
-          name="email"
-          autoComplete="email"
-          required
-          maxLength={190}
-          readOnly={sent}
-        />
-      </label>
-      {confirm && (
-        <>
-          <label>
-            Verification code
-            <input
-              type="text"
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              name="code"
-              pattern="[0-9]{8}"
-              placeholder="8-digit code"
-              maxLength={8}
-              required
-            />
-          </label>
-          <label>
-            New password
-            <input
-              type="password"
-              autoComplete="new-password"
-              minLength={10}
-              maxLength={128}
-              placeholder="At least 10 characters"
-              name="password"
-              required
-            />
-          </label>
-        </>
+      {!firstLogin && (
+        <label>
+          Email address
+          <input
+            type="email"
+            name="email"
+            autoComplete="email"
+            required
+            maxLength={190}
+            readOnly={sent}
+          />
+        </label>
+      )}
+      {confirm && !firstLogin && (
+        <label>
+          Verification code
+          <input
+            type="text"
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            name="code"
+            pattern="[0-9]{8}"
+            placeholder="8-digit code"
+            maxLength={8}
+            required
+          />
+        </label>
+      )}
+      {(confirm || firstLogin) && (
+        <label>
+          New password
+          <input
+            type="password"
+            autoComplete="new-password"
+            minLength={10}
+            maxLength={128}
+            placeholder="At least 10 characters"
+            name="password"
+            required
+          />
+        </label>
       )}
       {error && <p role="alert">{error}</p>}
       <button disabled={busy}>
         {busy
           ? "Please wait…"
-          : !confirm
-            ? "Send code"
-            : recover
-              ? "Set password"
-              : "Verify and create account"}
+          : firstLogin
+            ? "Save password and sign in"
+            : !confirm
+              ? "Send code"
+              : recover
+                ? "Set password"
+                : "Verify and create account"}
       </button>
-      {confirm && (
+      {firstLogin && error && (
+        <a href="/recover" className="accent">
+          Request a new setup email
+        </a>
+      )}
+      {confirm && !firstLogin && (
         <>
           <small>
             Check spam too. Wait a minute before requesting another code.

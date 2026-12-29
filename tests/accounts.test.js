@@ -1,5 +1,9 @@
 import { test, expect } from "bun:test";
-import { issueCode, finishCode } from "../src/lib/account-codes";
+import {
+  issueCode,
+  finishCode,
+  finishOwnerSetup,
+} from "../src/lib/account-codes";
 import { canTeach, canReadNotice, setStudents } from "../src/lib/permissions";
 import { schoolView, act } from "../src/lib/learn/school";
 import { addClass, host } from "../src/lib/studio";
@@ -47,6 +51,64 @@ test("recovery preserves owner role, revokes every owner session, and consumes t
   expect(db.sessions).toEqual([{ userId: "b" }]);
   expect(db.users[0].devices).toEqual([]);
   expect(finishCode(db, b)).toBeTruthy();
+});
+test("one-time setup signs in only the matching unverified owner and invalidates the backup code", () => {
+  const db = example();
+  const owner = { id: "a", email, role: "admin" };
+  db.users.push(owner);
+  db.sessions.push({ userId: "a", id: "old" });
+  const { setup, code } = issueCode(
+    db,
+    email,
+    "recover",
+    "local",
+    undefined,
+    1,
+  );
+  expect(setup).toHaveLength(43);
+  expect(JSON.stringify(db)).not.toContain(setup);
+  const data = { ...base, setup, kind: "recover" };
+  expect(
+    finishOwnerSetup(db, { ...data, setup: "x".repeat(43) }, 2),
+  ).toBeNull();
+  expect(finishOwnerSetup(db, { ...data, password: "short" }, 2)).toBeNull();
+  expect(finishOwnerSetup(db, data, 600001)).toBeNull();
+  owner.role = "student";
+  expect(finishOwnerSetup(db, data, 2)).toBeNull();
+  owner.role = "admin";
+  owner.email = "changed@example.test";
+  expect(finishOwnerSetup(db, data, 2)).toBeNull();
+  owner.email = email;
+  const id = finishOwnerSetup(db, data, 2);
+  expect(id).toBeTruthy();
+  expect(id).not.toBe("old");
+  expect(db.sessions).toEqual([{ id, userId: "a", until: 604800002 }]);
+  expect(owner.verifiedAt).toBe(2);
+  expect(finishOwnerSetup(db, data, 3)).toBeNull();
+  expect(finishCode(db, { ...data, code }, 3)).toBeTruthy();
+  expect(
+    issueCode(db, email, "recover", "local", undefined, 60002).setup,
+  ).toBeUndefined();
+});
+test("student recovery has no owner link and the backup code consumes an owner link", () => {
+  const db = example();
+  db.users.push({ id: "s", email, role: "student" });
+  expect(
+    issueCode(db, email, "recover", "local", undefined, 1).setup,
+  ).toBeUndefined();
+  expect(finishOwnerSetup(db, base, 2)).toBeNull();
+  db.users[0].role = "admin";
+  const { setup, code } = issueCode(
+    db,
+    email,
+    "recover",
+    "local",
+    undefined,
+    60002,
+  );
+  expect(finishCode(db, { ...base, kind: "recover", code }, 60003)).toBeNull();
+  expect(finishOwnerSetup(db, { ...base, setup }, 60004)).toBeNull();
+  expect(db.sessions).toHaveLength(0);
 });
 test("expired, superseded and repeatedly mistyped codes are refused", () => {
   const db = example();
