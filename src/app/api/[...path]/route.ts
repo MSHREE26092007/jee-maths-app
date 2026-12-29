@@ -6,7 +6,7 @@ import { access, addClass, RoomError } from "@/lib/studio";
 import { subscribe, message } from "@/lib/classroom";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  verifyAccounts,
+  verifyAccounts, studentTransition, loginAllowed,
   readDb,
   mutateDb,
   user,
@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
       if (a === "login" || a === "enroll") {
         u = db.users.find((x) => x.email === email);
         if (a === "enroll") {
-          if (verifyAccounts) fail("Verify your email on the enrolment page.");
+          if (verifyAccounts && !studentTransition) fail("Verify your email on the enrolment page.");
           if (
             u ||
             !str(b.name) ||
@@ -144,7 +144,7 @@ export async function POST(req: NextRequest) {
           db.users.push(u);
           logEvent(db, u, "enrollment", "Enrolled");
         } else if (
-          !u || !u.password || (verifyAccounts && !u.verifiedAt) ||
+          !u || !u.password || !loginAllowed(u) ||
           hash(password, u.password.split(":")[0]) !== u.password
         )
           fail("Invalid email or password");

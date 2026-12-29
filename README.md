@@ -86,6 +86,8 @@ On Vercel and Postgres, configure server-only AGENTMAIL_API_KEY and AGENTMAIL_IN
 
 Students enrol at /enroll. To provision staff or parents, have them create accounts and verify their identities before changing access at /admin. For parents, provide the linked student's email. Changes sign the affected account out. Faculty publish lectures, materials, assignments, announcements and classes from /teacher/toolkit. After granting a teacher role, select assigned students on that teacher’s card and save. This signs the teacher out. Existing batches and past classes do not grant access. Revoking a student hides affected class history from that teacher, including group recordings. Use a new class for the remaining roster. The standalone whiteboard is personal. Shared teaching boards remain available in scheduled classes.
 
+A deployment with APEX_STUDENT_TRANSITION=1 retains the previous student self-study login while the sender is pending. The option has no effect when a sender is configured. It never allows unverified staff or parent access. Omit the flag for regular production deployments. After email activation, existing unverified learners must use /recover to verify their address and set a new password.
+
 ## Operating limits
 
 - For local JSON storage without a database URL, use a single Next.js server with a persistent writable working directory. Keep .data private and back it up. It contains account records, sessions, activity and uploaded files. Do not use ephemeral storage or multiple replicas.

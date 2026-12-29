@@ -1,3 +1,4 @@
+import { mailConfigured } from "./account-mail";
 import { canTeach } from "./permissions";
 import { sql, init, update, unconfigured } from "./storage";
 import fs from "node:fs";
@@ -10,6 +11,14 @@ export type DB = Record<string, Row[]>;
 const file = ".data/db.json";
 // The only automatic sign-ups are for isolated, local test servers.
 export const verifyAccounts = !!process.env.VERCEL || !!sql || process.env.APEX_VERIFY_EMAIL === "1";
+// Only the explicitly staged, student-only rollout keeps the previous
+// self-study login available while the sender is awaiting approval.
+// It cannot grant a faculty assignment, parent link or an owner session.
+export const studentTransition = verifyAccounts &&
+  process.env.APEX_STUDENT_TRANSITION === "1" && !mailConfigured();
+export function loginAllowed(u: Row) {
+  return !verifyAccounts || !!u.verifiedAt || (studentTransition && u.role === "student");
+}
 export function hash(p: string, s = randomBytes(16).toString("hex")) {
   return s + ":" + scryptSync(p, s, 64).toString("hex");
 }
@@ -105,7 +114,7 @@ export async function mutateDb<T>(
 }
 export function user(db: DB, key?: string) {
   const s = db.sessions.find((x) => x.id === key && x.until > Date.now());
-  return db.users.find((x) => x.id === s?.userId && (!verifyAccounts || x.verifiedAt));
+  return db.users.find((x) => x.id === s?.userId && loginAllowed(x));
 }
 export async function pageSession() {
   const key = (await cookies()).get("session")?.value;

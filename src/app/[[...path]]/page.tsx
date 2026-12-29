@@ -1,5 +1,5 @@
 import AccountForm from "@/components/AccountForm";
-import { verifyAccounts } from "@/lib/db";
+import { verifyAccounts, studentTransition } from "@/lib/db";
 import { canReadPost, canReadNotice, canTeach } from "@/lib/permissions";
 import PastPapers from "@/components/learn/PastPapers";
 import Hub,{Invite} from "@/components/learn/Hub";
@@ -197,7 +197,11 @@ export default async function Page({
   };
   function content() {
     switch (p) {
-      case "recover": return <AccountForm kind="recover" codeReady={s.code === "1"}/>;
+      case "recover": return studentTransition ?
+        <div className="card stack account-form"><h2>Email service pending</h2>
+        <p>Password setup and recovery will open once the school connects its email service. You can keep practising as a guest.</p>
+        {link("pyq","Browse the question bank")}{link("login","Back to sign in")}</div> :
+        <AccountForm kind="recover" codeReady={s.code === "1"}/>;
       case "invitation": return verifyAccounts ? <AccountForm kind="invite"/> : <Invite/>;
       case "learn": return <Hub tab={s.tab||""} archive={archive.map(({id,number,year,chapter})=>({id,number,year,chapter}))}/>;
       case "courses": {
@@ -341,9 +345,10 @@ export default async function Page({
       case "login":
       case "enroll": {
         const join = p === "enroll";
-        if (join && verifyAccounts) return <AccountForm kind="signup" course={s.course} plan={s.plan}/>;
+        if (join && verifyAccounts && !studentTransition) return <AccountForm kind="signup" course={s.course} plan={s.plan}/>;
         return (
           <div className="card" style={{ maxWidth: 510 }}>
+            {join && studentTransition && <p>Self-study registration is open. Email verification and password recovery are pending. Verification will be required to link a parent or join a teacher’s roster.</p>}
             {s.verified === "1" && <p role="status">Your email is verified. Sign in with your new password.</p>}
             {form(
               p,
