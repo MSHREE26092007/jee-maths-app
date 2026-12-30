@@ -1,10 +1,50 @@
 """Run after bun run build with Python Playwright and Chromium installed."""
 
-import os, secrets, shutil, socket, subprocess, tempfile, time
+import os, re, secrets, shutil, socket, subprocess, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 password = secrets.token_urlsafe(18)
+
+
+def check_banner(page, label):
+    link = page.locator(".study-link").get_by_role("link", name=label)
+    expect(link).to_have_attribute("href", "/learn")
+
+    def luminance(color):
+        # Require an opaque surface so the banner gradient cannot reduce contrast.
+        assert color.startswith("rgb("), color
+        rgb = [int(x) / 255 for x in re.findall(r"\d+", color)]
+        linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in rgb]
+        return sum(v * w for v, w in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+    def check_contrast():
+        link.evaluate("el => Promise.all(el.getAnimations().map(a => a.finished))")
+        colors = link.evaluate("""el => {
+            const s = getComputedStyle(el);
+            return [s.color, s.backgroundColor];
+        }""")
+        dark, light = sorted(map(luminance, colors))
+        ratio = (light + 0.05) / (dark + 0.05)
+        assert ratio >= 4.5, (label, colors, ratio)
+
+    original = page.viewport_size
+    for width in (1280, 320):
+        page.set_viewport_size({"width": width, "height": 850})
+        page.mouse.move(0, 0)
+        check_contrast()
+        box = link.bounding_box()
+        assert box["height"] >= 44 and 0 <= box["x"] <= width - box["width"]
+        link.hover()
+        check_contrast()
+        page.mouse.move(0, 0)
+        link.focus()
+        page.keyboard.press("Tab")
+        page.keyboard.press("Shift+Tab")
+        expect(link).to_be_focused()
+        assert link.evaluate("el => parseFloat(getComputedStyle(el).outlineWidth) >= 2")
+        check_contrast()
+    page.set_viewport_size(original)
 
 
 def run(b):
@@ -54,6 +94,8 @@ def run(b):
     s = login("student")
     o = login("other")
     expect(p.locator("h2").first).to_have_text("Student QA")
+    check_banner(s, "Open learning centre")
+    check_banner(p, "View reports")
 
     def answer(tab, num):
         tab.goto("/practice")

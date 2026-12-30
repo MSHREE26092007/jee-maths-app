@@ -148,6 +148,20 @@
 .study-link .btn {
   background: #fff;
   color: #382688;
+  flex: none;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  transition-property: background-color, transform;
+}
+.study-link .btn:hover {
+  background: #ede9ff;
+  color: #382688;
+}
+.study-link .btn:focus-visible {
+  outline: 3px solid #89efdc;
+  outline-offset: 4px;
 }
 .goal-ring {
   display: grid;

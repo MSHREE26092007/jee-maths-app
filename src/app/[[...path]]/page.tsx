@@ -57,9 +57,9 @@ const titles = {
   portal: "Portal",
   dashboard: "Dashboard",
 };
-function link(url: string, label: string) {
+function link(url: string, label: string, className: "accent" | "btn" = "accent") {
   return (
-    <a className="accent" href={"/" + url}>
+    <a className={className} href={"/" + url}>
       {label} <ArrowRight size={16} />
     </a>
   );
@@ -448,7 +448,23 @@ export default async function Page({
                 : "Hello, " + u.name}
             </h2>
             {stats}
-            <div className="study-link"><div><b>{role==="parent"?"Weekly learning reports":"Learning centre"}</b><p>{role==="parent"?"Review attendance, accuracy and topics to revisit.":"Explore 31 chapters, practise with a friend and check homework."}</p></div>{link("learn",role==="parent"?"View reports":"Open learning centre")}</div>
+            <div className="study-link">
+              <div>
+                <b>
+                  {role === "parent" ? "Weekly learning reports" : "Learning centre"}
+                </b>
+                <p>
+                  {role === "parent"
+                    ? "Review attendance, accuracy and topics to revisit."
+                    : "Explore 31 chapters, practise with a friend and check homework."}
+                </p>
+              </div>
+              {link(
+                "learn",
+                role === "parent" ? "View reports" : "Open learning centre",
+                "btn",
+              )}
+            </div>
             <div className="grid3">
               {[
                 ["practice", "Daily practice", count + " / 15"],
